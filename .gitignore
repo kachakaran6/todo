@@ -43,3 +43,14 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Keystores & Signing Credentials
+key.properties
+**/key.properties
+**/*.keystore
+**/*.jks
+
+# Fastlane Credentials
+api-key.json
+**/api-key.json
+android/fastlane/api-key.json

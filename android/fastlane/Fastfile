@@ -1,0 +1,429 @@
+# frozen_string_literal: true
+
+# Fastlane configuration for Flutter Android (TaskMitra)
+# Supports full deployment lifecycle: Build, Preflight, Test, Internal, Closed (alpha), Beta, Production
+
+default_platform(:android)
+
+ENV["FASTLANE_SKIP_UPDATE_CHECK"] = "1"
+ENV["FASTLANE_HIDE_CHANGELOG"] = "1"
+ENV["FASTLANE_OPT_OUT_USAGE"] = "1"
+
+# ==============================================================================
+# Helper Functions
+# ==============================================================================
+
+# Locate the root of the Flutter project containing pubspec.yaml
+def find_flutter_root
+  candidates = [
+    File.expand_path("../..", __dir__),
+    File.expand_path("..", __dir__),
+    Dir.pwd,
+    File.expand_path("..", Dir.pwd)
+  ]
+  root = candidates.find { |dir| File.exist?(File.join(dir, "pubspec.yaml")) }
+  unless root
+    UI.user_error!("pubspec.yaml not found. Could not locate Flutter project root.")
+  end
+  root
+end
+
+def get_pubspec_path
+  File.join(find_flutter_root, "pubspec.yaml")
+end
+
+# Read version and build number from pubspec.yaml (e.g. 1.0.0+3)
+def read_version_info
+  path = get_pubspec_path
+  unless File.exist?(path)
+    UI.user_error!("pubspec.yaml not found at #{path}.")
+  end
+
+  content = File.read(path)
+  match = content.match(/^version:\s*([0-9]+\.[0-9]+\.[0-9]+)(?:\+([0-9]+))?/)
+  unless match
+    UI.user_error!("Could not determine a valid Flutter version/build number from pubspec.yaml (expected format: X.Y.Z or X.Y.Z+BUILD).")
+  end
+
+  version_name = match[1]
+  build_number = (match[2] || "1").to_i
+  [version_name, build_number]
+end
+
+# Determine the target build number (auto-increment or explicit option)
+def get_target_build_number(options, current_build)
+  if options && options[:build_number]
+    target = options[:build_number].to_i
+    if target <= 0
+      UI.user_error!("Invalid build_number specified: '#{options[:build_number]}'. Must be a positive integer.")
+    end
+    if target < current_build
+      UI.user_error!("Specified build number (#{target}) cannot be lower than current build number (#{current_build}). Build numbers must not decrease.")
+    end
+    target
+  else
+    current_build + 1
+  end
+end
+
+# Safely update pubspec.yaml with new version while preserving comments and structure
+def update_pubspec_version(version_name, build_number)
+  path = get_pubspec_path
+  content = File.read(path)
+
+  old_match = content.match(/^version:\s*([^\r\n]+)/)
+  old_version_str = old_match ? old_match[1] : "unknown"
+  new_version_str = "#{version_name}+#{build_number}"
+
+  updated_content = content.sub(/^version:\s*[^\r\n]+/, "version: #{new_version_str}")
+  File.write(path, updated_content)
+
+  UI.message("----------------------------------------")
+  UI.message("Current version: #{old_version_str}")
+  UI.message("New version:     #{new_version_str}")
+  UI.message("----------------------------------------")
+end
+
+# Verify Flutter CLI is installed and accessible
+def verify_flutter_cli!
+  system("flutter --version >nul 2>&1") || system("flutter.bat --version >nul 2>&1") || which("flutter")
+rescue StandardError
+  nil
+end
+
+# Detect package name / applicationId dynamically from Gradle
+def detect_package_name
+  root = find_flutter_root
+  gradle_paths = [
+    File.join(root, "android", "app", "build.gradle.kts"),
+    File.join(root, "android", "app", "build.gradle"),
+    File.join(root, "app", "build.gradle.kts"),
+    File.join(root, "app", "build.gradle")
+  ]
+
+  gradle_file = gradle_paths.find { |f| File.exist?(f) }
+  if gradle_file
+    content = File.read(gradle_file)
+    if content =~ /applicationId\s*=\s*["']([^"']+)["']/ || content =~ /applicationId\s+["']([^"']+)["']/
+      return Regexp.last_match(1)
+    end
+    if content =~ /namespace\s*=\s*["']([^"']+)["']/ || content =~ /namespace\s+["']([^"']+)["']/
+      return Regexp.last_match(1)
+    end
+  end
+
+  "com.taskmitra.application"
+end
+
+# Locate and validate Google Play service-account API key
+def get_google_credentials_path
+  if ENV["PLAY_STORE_JSON_KEY"] && File.exist?(ENV["PLAY_STORE_JSON_KEY"])
+    return File.expand_path(ENV["PLAY_STORE_JSON_KEY"])
+  end
+  if ENV["SUPPLY_JSON_KEY"] && File.exist?(ENV["SUPPLY_JSON_KEY"])
+    return File.expand_path(ENV["SUPPLY_JSON_KEY"])
+  end
+
+  root = find_flutter_root
+  candidates = [
+    File.expand_path("api-key.json", __dir__),
+    File.join(root, "android", "fastlane", "api-key.json"),
+    File.join(root, "api-key.json"),
+    File.join(root, "android", "api-key.json")
+  ]
+
+  candidates.find { |path| File.exist?(path) }
+end
+
+def verify_google_credentials!
+  key_path = get_google_credentials_path
+  unless key_path && File.exist?(key_path)
+    UI.user_error!("Google Play service-account credentials were not found. Expected at android/fastlane/api-key.json or via ENV['PLAY_STORE_JSON_KEY'].")
+  end
+
+  begin
+    require "json"
+    key_data = JSON.parse(File.read(key_path))
+    unless key_data["client_email"] && key_data["private_key"]
+      UI.user_error!("Google Play credentials file at #{key_path} is missing required 'client_email' or 'private_key' fields.")
+    end
+    UI.success("Google Play service-account credentials found and validated.")
+    key_path
+  rescue JSON::ParserError
+    UI.user_error!("Google Play credentials file at #{key_path} contains invalid JSON.")
+  end
+end
+
+# Verify Release Signing Configuration
+def verify_release_signing!
+  root = find_flutter_root
+  key_props_paths = [
+    File.join(root, "android", "key.properties"),
+    File.join(root, "key.properties")
+  ]
+  key_props = key_props_paths.find { |p| File.exist?(p) }
+
+  if key_props
+    props_content = File.read(key_props)
+    has_alias = props_content =~ /keyAlias\s*=/
+    has_store = props_content =~ /storeFile\s*=/
+    if has_alias && has_store
+      UI.success("Release signing configuration found in key.properties.")
+      return true
+    end
+  end
+
+  UI.important("Release signing configuration (key.properties) not found or incomplete. Falling back to debug signing if allowed by Gradle.")
+  false
+end
+
+# Build Flutter Release Android App Bundle (AAB)
+def build_flutter_aab(build_num)
+  flutter_root = find_flutter_root
+
+  UI.message("Building Flutter release App Bundle (AAB) with build number #{build_num}...")
+  
+  # Run flutter build command from Flutter project root
+  Dir.chdir(flutter_root) do
+    cmd = "flutter build appbundle --release --build-number=#{build_num}"
+    UI.command(cmd)
+    system_res = system(cmd)
+    unless system_res
+      UI.user_error!("Flutter AAB build failed. Stop immediately.")
+    end
+  end
+
+  aab_path = File.join(flutter_root, "build", "app", "outputs", "bundle", "release", "app-release.aab")
+  unless File.exist?(aab_path) && File.size(aab_path) > 0
+    UI.user_error!("Flutter build completed but the expected AAB was not found at: #{aab_path}")
+  end
+
+  abs_path = File.expand_path(aab_path)
+  size_mb = (File.size(abs_path).to_f / (1024 * 1024)).round(2)
+  UI.success("Release AAB created successfully: #{abs_path} (#{size_mb} MB)")
+  abs_path
+end
+
+# ==============================================================================
+# Fastlane Android Platform Lanes
+# ==============================================================================
+
+platform :android do
+
+  # ----------------------------------------------------------------------------
+  # Lane: test
+  # ----------------------------------------------------------------------------
+  desc "Runs Flutter unit and widget tests"
+  lane :test do
+    flutter_root = find_flutter_root
+    UI.message("Running flutter test in #{flutter_root}...")
+    Dir.chdir(flutter_root) do
+      sh("flutter test")
+    end
+    UI.success("All Flutter tests passed successfully!")
+  end
+
+  # ----------------------------------------------------------------------------
+  # Lane: preflight
+  # ----------------------------------------------------------------------------
+  desc "Validates environment, credentials, versions, and configurations without uploading"
+  lane :preflight do
+    UI.message("=== FASTLANE PREFLIGHT VALIDATION ===")
+    flutter_root = find_flutter_root
+    UI.message("Flutter Project Root: #{flutter_root}")
+
+    # 1. Check Flutter CLI
+    UI.message("[1/7] Checking Flutter CLI...")
+    Dir.chdir(flutter_root) do
+      sh("flutter --version")
+    end
+    UI.success("Flutter CLI available.")
+
+    # 2. Check Ruby & Bundler
+    UI.message("[2/7] Checking Ruby & Bundler...")
+    UI.message("Ruby version: #{RUBY_VERSION}, Bundler: #{defined?(Bundler) ? Bundler::VERSION : 'N/A'}")
+    UI.success("Ruby & Bundler verified.")
+
+    # 3. Check pubspec.yaml version
+    UI.message("[3/7] Reading version info from pubspec.yaml...")
+    version_name, build_number = read_version_info
+    UI.success("Detected version: #{version_name}+#{build_number}")
+
+    # 4. Check Android Package Name
+    UI.message("[4/7] Detecting Android package ID from Gradle...")
+    pkg_id = detect_package_name
+    UI.success("Detected applicationId: #{pkg_id}")
+
+    # 5. Check Release Signing
+    UI.message("[5/7] Validating Release Signing Configuration...")
+    verify_release_signing!
+
+    # 6. Check Google Play Credentials
+    UI.message("[6/7] Validating Google Play API Credentials...")
+    key_path = verify_google_credentials!
+    UI.success("Credentials ready at #{key_path}")
+
+    # 7. Run Code Quality Checks
+    UI.message("[7/7] Running Flutter analyze and tests...")
+    Dir.chdir(flutter_root) do
+      sh("flutter analyze --no-fatal-infos --no-fatal-warnings")
+      sh("flutter test")
+    end
+
+    UI.message("==================================================")
+    UI.success("PREFLIGHT VALIDATION PASSED: Environment is ready!")
+    UI.message("==================================================")
+  end
+
+  # ----------------------------------------------------------------------------
+  # Lane: build
+  # ----------------------------------------------------------------------------
+  desc "Increments build number, updates pubspec.yaml, and builds release AAB without uploading"
+  lane :build do |options|
+    version_name, current_build = read_version_info
+    target_build = get_target_build_number(options, current_build)
+
+    update_pubspec_version(version_name, target_build)
+    aab_path = build_flutter_aab(target_build)
+
+    UI.message("==================================================")
+    UI.success("BUILD COMPLETED: Release AAB ready at:")
+    UI.message(aab_path)
+    UI.message("Version: #{version_name}+#{target_build}")
+    UI.message("==================================================")
+  end
+
+  # ----------------------------------------------------------------------------
+  # Lane: internal
+  # ----------------------------------------------------------------------------
+  desc "Builds release AAB and uploads to Google Play Internal Testing track"
+  lane :internal do |options|
+    verify_google_credentials!
+
+    version_name, current_build = read_version_info
+    target_build = get_target_build_number(options, current_build)
+
+    update_pubspec_version(version_name, target_build)
+    aab_path = build_flutter_aab(target_build)
+
+    UI.message("Uploading to Google Play track: internal...")
+    upload_to_play_store(
+      track: "internal",
+      aab: aab_path,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+
+    UI.success("Successfully uploaded version #{version_name}+#{target_build} to Google Play Internal Testing!")
+  end
+
+  # ----------------------------------------------------------------------------
+  # Lane: closed (Primary Testing Deployment)
+  # ----------------------------------------------------------------------------
+  desc "Builds release AAB and uploads to Google Play Closed Testing (track: alpha)"
+  lane :closed do |options|
+    verify_google_credentials!
+
+    version_name, current_build = read_version_info
+    target_build = get_target_build_number(options, current_build)
+
+    update_pubspec_version(version_name, target_build)
+    aab_path = build_flutter_aab(target_build)
+
+    UI.message("Uploading to Google Play Closed Testing track: alpha...")
+    upload_to_play_store(
+      track: "alpha",
+      aab: aab_path,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+
+    UI.success("Successfully uploaded version #{version_name}+#{target_build} to Google Play Closed Testing (track: alpha)!")
+  end
+
+  # ----------------------------------------------------------------------------
+  # Lane: beta (Open Testing)
+  # ----------------------------------------------------------------------------
+  desc "Builds release AAB and uploads to Google Play Open Testing (track: beta)"
+  lane :beta do |options|
+    verify_google_credentials!
+
+    version_name, current_build = read_version_info
+    target_build = get_target_build_number(options, current_build)
+
+    update_pubspec_version(version_name, target_build)
+    aab_path = build_flutter_aab(target_build)
+
+    UI.message("Uploading to Google Play Open Testing track: beta...")
+    upload_to_play_store(
+      track: "beta",
+      aab: aab_path,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+
+    UI.success("Successfully uploaded version #{version_name}+#{target_build} to Google Play Open Testing (track: beta)!")
+  end
+
+  # ----------------------------------------------------------------------------
+  # Lane: production (Guarded Production Deployment)
+  # ----------------------------------------------------------------------------
+  desc "Safely builds release AAB and uploads to Google Play Production track with explicit confirmation"
+  lane :production do |options|
+    verify_google_credentials!
+
+    pkg_id = detect_package_name
+    version_name, current_build = read_version_info
+    target_build = get_target_build_number(options, current_build)
+
+    # Rollout validation
+    rollout_val = options[:rollout] ? options[:rollout].to_f : 1.0
+    if rollout_val <= 0.0 || rollout_val > 1.0
+      UI.user_error!("Invalid rollout value '#{options[:rollout]}'. Must be a float between 0.0001 and 1.0 (e.g. rollout:0.10 for 10%).")
+    end
+    rollout_percent = (rollout_val * 100).round(1)
+
+    # Production safety confirmation check
+    confirmed = false
+    if options[:confirm] == true || options[:confirm] == "true" || ENV["PRODUCTION_CONFIRM"] == "true"
+      confirmed = true
+    elsif UI.interactive?
+      UI.important("=================================================================")
+      UI.important("WARNING: You are about to upload this release to GOOGLE PLAY PRODUCTION.")
+      UI.important("=================================================================")
+      UI.message("Package: #{pkg_id}")
+      UI.message("Version: #{version_name}")
+      UI.message("Build:   #{target_build}")
+      UI.message("Rollout: #{rollout_percent}%")
+      UI.important("=================================================================")
+      confirmed = UI.confirm("Do you want to proceed with uploading to PRODUCTION?")
+    end
+
+    unless confirmed
+      UI.important("Production deployment cancelled. No upload was performed.")
+      next
+    end
+
+    UI.message("Production deployment confirmed. Proceeding with build and upload...")
+    update_pubspec_version(version_name, target_build)
+    aab_path = build_flutter_aab(target_build)
+
+    supply_args = {
+      track: "production",
+      aab: aab_path,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    }
+    supply_args[:rollout] = rollout_val.to_s if rollout_val < 1.0
+
+    UI.message("Uploading to Google Play Production (Rollout: #{rollout_percent}%)...")
+    upload_to_play_store(supply_args)
+
+    UI.success("Successfully deployed version #{version_name}+#{target_build} to Google Play PRODUCTION (Rollout: #{rollout_percent}%)!")
+  end
+
+end

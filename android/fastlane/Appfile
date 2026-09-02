@@ -1,0 +1,66 @@
+# frozen_string_literal: true
+
+# Fastlane Appfile for Flutter Android
+# Dynamically resolves Android applicationId and Google Play API credentials.
+
+def find_flutter_root
+  candidates = [
+    File.expand_path("../..", __dir__),
+    File.expand_path("..", __dir__),
+    Dir.pwd,
+    File.expand_path("..", Dir.pwd)
+  ]
+  candidates.find { |dir| File.exist?(File.join(dir, "pubspec.yaml")) } || Dir.pwd
+end
+
+def detect_application_id
+  root = find_flutter_root
+  gradle_paths = [
+    File.join(root, "android", "app", "build.gradle.kts"),
+    File.join(root, "android", "app", "build.gradle"),
+    File.join(root, "app", "build.gradle.kts"),
+    File.join(root, "app", "build.gradle")
+  ]
+
+  gradle_file = gradle_paths.find { |f| File.exist?(f) }
+  if gradle_file
+    content = File.read(gradle_file)
+    # Match applicationId = "..." or applicationId "..."
+    if content =~ /applicationId\s*=\s*["']([^"']+)["']/ || content =~ /applicationId\s+["']([^"']+)["']/
+      return Regexp.last_match(1)
+    end
+    # Fallback to namespace = "..." or namespace "..."
+    if content =~ /namespace\s*=\s*["']([^"']+)["']/ || content =~ /namespace\s+["']([^"']+)["']/
+      return Regexp.last_match(1)
+    end
+  end
+
+  "com.taskmitra.application"
+end
+
+def detect_json_key_path
+  # 1. Environment variable
+  if ENV["PLAY_STORE_JSON_KEY"] && File.exist?(ENV["PLAY_STORE_JSON_KEY"])
+    return File.expand_path(ENV["PLAY_STORE_JSON_KEY"])
+  end
+  if ENV["SUPPLY_JSON_KEY"] && File.exist?(ENV["SUPPLY_JSON_KEY"])
+    return File.expand_path(ENV["SUPPLY_JSON_KEY"])
+  end
+
+  # 2. Well-known project locations
+  root = find_flutter_root
+  candidates = [
+    File.expand_path("api-key.json", __dir__),
+    File.join(root, "android", "fastlane", "api-key.json"),
+    File.join(root, "api-key.json"),
+    File.join(root, "android", "api-key.json")
+  ]
+
+  candidates.find { |path| File.exist?(path) }
+end
+
+app_id = detect_application_id
+json_key = detect_json_key_path
+
+package_name(app_id)
+json_key_file(json_key) if json_key

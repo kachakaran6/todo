@@ -17,7 +17,7 @@ plugins {
 android {
     namespace = "com.taskmitra.application"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = "27.0.12077973"
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -62,3 +62,24 @@ android {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Google Play Core KTX: In-App Update
+    implementation("com.google.android.play:app-update:2.1.0")
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
+
+    // Google Play Core KTX: In-App Review
+    implementation("com.google.android.play:review:2.0.1")
+    implementation("com.google.android.play:review-ktx:2.0.1")
+
+    // Kotlin Coroutines Play Services integration (.await() on Google Tasks)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
+
+    // Material Components for Play Core native completion Snackbar
+    implementation("com.google.android.material:material:1.12.0")
+
+    // AndroidX Activity & Lifecycle KTX
+    implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+}
+
