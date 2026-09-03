@@ -655,7 +655,12 @@ class _MatrixScreenState extends ConsumerState<MatrixScreen>
                     LayoutBuilder(
                       builder: (context, constraints) {
                         return Padding(
-                          padding: const EdgeInsets.all(AppConstants.space3),
+                          padding: const EdgeInsets.fromLTRB(
+                            AppConstants.space3,
+                            AppConstants.space3,
+                            AppConstants.space3,
+                            110,
+                          ),
                           child: GridView.count(
                             crossAxisCount: 2,
                             crossAxisSpacing: AppConstants.space3,
@@ -1503,6 +1508,47 @@ class _QuadrantFocusView extends StatelessWidget {
                               ),
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: onAddTask,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: badgeColor.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: badgeColor.withValues(alpha: 0.4),
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.add_rounded,
+                                      size: 14,
+                                      color: badgeColor,
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Text(
+                                      'Add',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: badgeColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 2),
@@ -1522,47 +1568,57 @@ class _QuadrantFocusView extends StatelessWidget {
           // Task List
           Expanded(
             child: tasks.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          quadrant.icon,
-                          size: 56,
-                          color: badgeColor.withValues(alpha: 0.3),
-                        ),
-                        const SizedBox(height: AppConstants.space3),
-                        Text(
-                          'Quadrant ${quadrant.id} is empty',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
+                ? SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 140),
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const SizedBox(height: 30),
+                          Icon(
+                            quadrant.icon,
+                            size: 56,
+                            color: badgeColor.withValues(alpha: 0.35),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 40),
-                          child: Text(
-                            quadrant.subtitle,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
+                          const SizedBox(height: AppConstants.space3),
+                          Text(
+                            'Quadrant ${quadrant.id} is empty',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                        ),
-                        const SizedBox(height: AppConstants.space4),
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: badgeColor,
+                          const SizedBox(height: 4),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 20),
+                            child: Text(
+                              quadrant.subtitle,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
                           ),
-                          onPressed: onAddTask,
-                          icon: const Icon(Icons.add_rounded),
-                          label: Text('Add to ${quadrant.name}'),
-                        ),
-                      ],
+                          const SizedBox(height: AppConstants.space4),
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: badgeColor,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                                vertical: 12,
+                              ),
+                            ),
+                            onPressed: onAddTask,
+                            icon: const Icon(Icons.add_rounded),
+                            label: Text('Add to ${quadrant.name}'),
+                          ),
+                        ],
+                      ),
                     ),
                   )
                 : ListView(
-                    padding: const EdgeInsets.only(bottom: 80),
+                    padding: const EdgeInsets.only(bottom: 140),
                     children: [
                       // Active Tasks
                       ...activeTasks.map((task) {
@@ -1574,6 +1630,29 @@ class _QuadrantFocusView extends StatelessWidget {
                           onTap: () => onTaskTap(task.id),
                         );
                       }),
+
+                      // In-line Add Task Button at bottom of active list
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppConstants.space4,
+                          vertical: AppConstants.space3,
+                        ),
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: badgeColor,
+                            side: BorderSide(
+                              color: badgeColor.withValues(alpha: 0.5),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: onAddTask,
+                          icon: const Icon(Icons.add_rounded),
+                          label: Text('Add to ${quadrant.name}'),
+                        ),
+                      ),
 
                       // Completed Tasks (if visible)
                       if (!hideCompleted && completedTasks.isNotEmpty) ...[
@@ -1612,12 +1691,18 @@ class _QuadrantFocusView extends StatelessWidget {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: badgeColor,
-        foregroundColor: Colors.white,
-        onPressed: onAddTask,
-        icon: const Icon(Icons.add_rounded),
-        label: Text('Add to ${quadrant.name}'),
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 90),
+        child: FloatingActionButton.extended(
+          heroTag: 'matrix_fab_${quadrant.id}',
+          backgroundColor: badgeColor,
+          foregroundColor: Colors.white,
+          elevation: 4,
+          onPressed: onAddTask,
+          icon: const Icon(Icons.add_rounded),
+          label: Text('Add to ${quadrant.name}'),
+        ),
       ),
     );
   }
