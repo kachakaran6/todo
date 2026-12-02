@@ -264,11 +264,12 @@ class TasksDao extends DatabaseAccessor<AppDatabase> with _$TasksDaoMixin {
     );
   }
 
-  /// Restore an archived task.
+  /// Restore an archived or soft-deleted task.
   Future<void> restoreTask(String id) async {
     await (update(tasks)..where((t) => t.id.equals(id))).write(
       TasksCompanion(
         isArchived: const Value(false),
+        isDeleted: const Value(false),
         isCompleted: const Value(false),
         completedAt: const Value(null),
         updatedAt: Value(DateTime.now()),
@@ -311,6 +312,16 @@ class TasksDao extends DatabaseAccessor<AppDatabase> with _$TasksDaoMixin {
   /// Delete a subtask.
   Future<void> deleteSubtask(String subtaskId) async {
     await (delete(subtasks)..where((s) => s.id.equals(subtaskId))).go();
+  }
+
+  /// Reorder subtasks by persisting updated sortOrder values.
+  Future<void> reorderSubtasks(List<String> orderedIds) async {
+    await transaction(() async {
+      for (var i = 0; i < orderedIds.length; i++) {
+        await (update(subtasks)..where((s) => s.id.equals(orderedIds[i])))
+            .write(SubtasksCompanion(sortOrder: Value(i)));
+      }
+    });
   }
 
   /// Set task tags (replaces existing set).

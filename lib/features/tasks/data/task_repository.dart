@@ -74,6 +74,9 @@ class TaskRepository {
     String? projectId,
     int? estimatedMinutes,
     String? recurrenceRule,
+    bool? urgentOverride,
+    bool? importantOverride,
+    DateTime? remindAt,
   }) async {
     final id = _uuid.v4();
     await _db.tasksDao.insertTask(
@@ -88,6 +91,9 @@ class TaskRepository {
         projectId: Value(projectId),
         estimatedMinutes: Value(estimatedMinutes),
         recurrenceRule: Value(recurrenceRule),
+        urgentOverride: Value(urgentOverride),
+        importantOverride: Value(importantOverride),
+        remindAt: Value(remindAt),
       ),
     );
     return id;
@@ -101,6 +107,7 @@ class TaskRepository {
     DateTime? dueDate,
     String? dueTime,
     bool clearDueDate = false,
+    bool clearDueTime = false,
     DateTime? startDate,
     TaskPriority? priority,
     String? projectId,
@@ -108,6 +115,11 @@ class TaskRepository {
     int? estimatedMinutes,
     int? sortOrder,
     String? recurrenceRule,
+    bool? urgentOverride,
+    bool? importantOverride,
+    bool clearOverrides = false,
+    DateTime? remindAt,
+    bool clearRemindAt = false,
   }) async {
     await _db.tasksDao.updateTask(
       TasksCompanion(
@@ -119,7 +131,11 @@ class TaskRepository {
             : dueDate != null
                 ? Value(dueDate)
                 : const Value.absent(),
-        dueTime: dueTime != null ? Value(dueTime) : const Value.absent(),
+        dueTime: clearDueTime
+            ? const Value(null)
+            : dueTime != null
+                ? Value(dueTime)
+                : const Value.absent(),
         startDate: startDate != null ? Value(startDate) : const Value.absent(),
         priority:
             priority != null ? Value(priority.value) : const Value.absent(),
@@ -135,6 +151,21 @@ class TaskRepository {
         recurrenceRule: recurrenceRule != null
             ? Value(recurrenceRule)
             : const Value.absent(),
+        urgentOverride: clearOverrides
+            ? const Value(null)
+            : urgentOverride != null
+                ? Value(urgentOverride)
+                : const Value.absent(),
+        importantOverride: clearOverrides
+            ? const Value(null)
+            : importantOverride != null
+                ? Value(importantOverride)
+                : const Value.absent(),
+        remindAt: clearRemindAt
+            ? const Value(null)
+            : remindAt != null
+                ? Value(remindAt)
+                : const Value.absent(),
         updatedAt: Value(DateTime.now()),
       ),
     );
@@ -180,6 +211,9 @@ class TaskRepository {
 
   Future<void> deleteSubtask(String subtaskId) =>
       _db.tasksDao.deleteSubtask(subtaskId);
+
+  Future<void> reorderSubtasks(List<String> orderedIds) =>
+      _db.tasksDao.reorderSubtasks(orderedIds);
 
   // ──────────────────────────────────────────────────────────────────────────
   // Private: enrich raw DB rows into domain entities

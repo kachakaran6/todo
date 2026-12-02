@@ -1,277 +1,789 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:orbit_todo/core/constants/app_constants.dart';
-import 'package:orbit_todo/core/widgets/empty_state.dart';
-import 'package:orbit_todo/features/tasks/application/tasks_provider.dart';
-import 'package:orbit_todo/features/tasks/domain/task_entity.dart';
-import 'package:orbit_todo/features/tasks/presentation/widgets/task_tile.dart';
-import 'package:orbit_todo/features/tasks/presentation/widgets/task_quick_add.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../ui/ui.dart';
+import '../../../projects/application/projects_provider.dart';
+import '../../../settings/application/preferences_provider.dart';
+import '../../../tasks/application/tasks_provider.dart';
+import '../../../tasks/domain/task_entity.dart';
+import '../../../tasks/domain/task_priority.dart';
+import '../../../tasks/presentation/widgets/task_quick_add.dart';
 
-/// Inbox screen — rapid capture for unprocessed tasks.
-///
-/// Shows all tasks not assigned to a project.
-/// Swipe left → complete, swipe right → archive.
-/// Tap → opens task detail.
-class InboxScreen extends ConsumerWidget {
+class InboxScreen extends ConsumerStatefulWidget {
   const InboxScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final tasksAsync = ref.watch(inboxTasksProvider);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Quick Capture'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search_rounded),
-            tooltip: 'Search',
-            onPressed: () => context.push('/search'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Settings',
-            onPressed: () => context.push('/settings'),
-          ),
-        ],
-      ),
-      body: tasksAsync.when(
-        data: (tasks) => _InboxContent(tasks: tasks),
-        loading: () => const _TaskListSkeleton(),
-        error: (err, _) => _ErrorState(message: err.toString()),
-      ),
-    );
-  }
+  ConsumerState<InboxScreen> createState() => _InboxScreenState();
 }
 
+class _InboxScreenState extends ConsumerState<InboxScreen> {
+  bool _searching = false;
+  String _searchQuery = '';
+  final _searchController = TextEditingController();
+  bool _showCompleted = false;
+  final Set<String> _selectedIds = {};
 
-class _InboxContent extends ConsumerWidget {
-  const _InboxContent({required this.tasks});
-  final List<TaskEntity> tasks;
+  bool get _isMultiSelect => _selectedIds.isNotEmpty;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
-    if (tasks.isEmpty) {
-      return const InboxEmptyState();
-    }
+  DateTime get _today {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
 
-    final actions = ref.read(taskActionsProvider.notifier);
+  Color? _priorityColor(TmColors tm, TaskPriority p) => switch (p) {
+        TaskPriority.urgent || TaskPriority.high => tm.destructive,
+        TaskPriority.medium => tm.warning,
+        TaskPriority.low => tm.info,
+        TaskPriority.none => null,
+      };
 
-    return ListView.builder(
-      padding: const EdgeInsets.only(
-        top: AppConstants.space2,
-        bottom: 100, // Above FAB
-      ),
-      itemCount: tasks.length + 1,
-      itemBuilder: (context, i) {
-        if (i == 0) {
-          // Hero Summary Banner
-          return Container(
-            margin: const EdgeInsets.fromLTRB(
-              AppConstants.space3,
-              AppConstants.space2,
-              AppConstants.space3,
-              AppConstants.space3,
+  String? _formatDue(DateTime? due) {
+    if (due == null) return null;
+    final t = _today;
+    final d = DateTime(due.year, due.month, due.day);
+    final diff = d.difference(t).inDays;
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Tomorrow';
+    if (diff == -1) return 'Yesterday';
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${due.day} ${months[due.month - 1]}';
+  }
+
+  Future<void> _completeWithUndo(TaskEntity task) async {
+    final repo = ref.read(taskRepositoryProvider);
+    final nextState = !task.isCompleted;
+    await repo.toggleTaskCompleted(task.id, completed: nextState);
+    if (!mounted) return;
+    showTmSnack(
+      context,
+      nextState ? 'Done' : 'Reopened',
+      actionLabel: 'Undo',
+      onAction: () => repo.toggleTaskCompleted(task.id, completed: !nextState),
+    );
+  }
+
+  Future<void> _deleteWithUndo(TaskEntity task) async {
+    final repo = ref.read(taskRepositoryProvider);
+    await repo.softDeleteTask(task.id);
+    if (!mounted) return;
+    showTmSnack(
+      context,
+      'Task deleted',
+      actionLabel: 'Undo',
+      onAction: () => repo.restoreTask(task.id),
+    );
+  }
+
+  void _openQuickSort(TaskEntity task) {
+    final repo = ref.read(taskRepositoryProvider);
+    final projects = ref.read(projectsProvider).valueOrNull ?? const [];
+    final tm = context.tm;
+    final tt = context.tt;
+
+    showTmSheet<void>(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppTokens.s4,
+          0,
+          AppTokens.s4,
+          AppTokens.s4,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Sort task', style: tt.headlineMedium),
+            const SizedBox(height: AppTokens.s1),
+            Text(
+              task.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: tt.bodyMedium?.copyWith(color: tm.mutedFg),
             ),
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.space4,
-              vertical: AppConstants.space3,
+            const SizedBox(height: AppTokens.s3),
+            const TmSectionHeader(
+              title: 'Schedule',
+              padding: EdgeInsets.only(bottom: AppTokens.s2),
             ),
-            decoration: BoxDecoration(
-              color: colorScheme.primaryContainer.withValues(alpha: 0.35),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: colorScheme.primary.withValues(alpha: 0.2),
-              ),
-            ),
-            child: Row(
+            Wrap(
+              spacing: AppTokens.s2,
+              runSpacing: AppTokens.s2,
               children: [
-                Icon(Icons.all_inbox_rounded, color: colorScheme.primary, size: 22),
-                const SizedBox(width: AppConstants.space3),
-                Expanded(
-                  child: Text(
-                    '${tasks.length} unorganized task${tasks.length == 1 ? "" : "s"} ready for triage',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
+                TmChip(
+                  label: 'Today',
+                  icon: Icons.today_rounded,
+                  onTap: () async {
+                    Navigator.of(ctx).pop();
+                    await repo.updateTask(id: task.id, dueDate: _today);
+                  },
+                ),
+                TmChip(
+                  label: 'Tomorrow',
+                  icon: Icons.wb_sunny_outlined,
+                  onTap: () async {
+                    Navigator.of(ctx).pop();
+                    await repo.updateTask(
+                      id: task.id,
+                      dueDate: _today.add(const Duration(days: 1)),
+                    );
+                  },
+                ),
+                TmChip(
+                  label: 'Next week',
+                  icon: Icons.date_range_rounded,
+                  onTap: () async {
+                    Navigator.of(ctx).pop();
+                    final diff = (8 - _today.weekday) % 7;
+                    await repo.updateTask(
+                      id: task.id,
+                      dueDate: _today.add(Duration(days: diff == 0 ? 7 : diff)),
+                    );
+                  },
                 ),
               ],
             ),
-          );
-        }
-
-        final task = tasks[i - 1];
-        return TaskTile(
-          key: ValueKey(task.id),
-          task: task,
-          onComplete: () async {
-            await actions.toggleCompleted(task.id, completed: !task.isCompleted);
-            if (context.mounted) {
-              _showUndoSnack(context, ref, task, !task.isCompleted);
-            }
-          },
-          onArchive: () async {
-            await actions.archiveTask(task.id);
-            if (context.mounted) {
-              _showArchiveUndoSnack(context, ref, task.id);
-            }
-          },
-          onTap: () => context.push('/task/${task.id}'),
-        )
-            .animate()
-            .fadeIn(delay: Duration(milliseconds: (i - 1) * 30), duration: 200.ms)
-            .slideY(begin: 0.05, end: 0, duration: 200.ms);
-      },
-    );
-  }
-
-  void _showUndoSnack(
-    BuildContext context,
-    WidgetRef ref,
-    TaskEntity task,
-    bool nowCompleted,
-  ) {
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(nowCompleted ? '"${task.title}" completed' : '"${task.title}" reopened'),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () {
-            ref.read(taskActionsProvider.notifier).toggleCompleted(
-                  task.id,
-                  completed: !nowCompleted,
-                );
-          },
-        ),
-        duration: const Duration(seconds: 4),
-      ),
-    );
-  }
-
-  void _showArchiveUndoSnack(BuildContext context, WidgetRef ref, String taskId) {
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Task archived'),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () {
-            ref.read(taskActionsProvider.notifier).restoreTask(taskId);
-          },
-        ),
-        duration: const Duration(seconds: 4),
-      ),
-    );
-  }
-}
-
-// ──────────────────────────────────────────────────────────────────────────
-// Loading skeleton
-// ──────────────────────────────────────────────────────────────────────────
-
-class _TaskListSkeleton extends StatelessWidget {
-  const _TaskListSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return ListView.builder(
-      itemCount: 7,
-      padding: const EdgeInsets.symmetric(vertical: AppConstants.space2),
-      itemBuilder: (_, i) => Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppConstants.space4,
-          vertical: AppConstants.space2,
-        ),
-        child: Row(
-          children: [
-            // Checkbox placeholder
-            Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: colorScheme.surfaceContainerHigh,
-              ),
+            const SizedBox(height: AppTokens.s3),
+            const TmSectionHeader(
+              title: 'Priority',
+              padding: EdgeInsets.only(bottom: AppTokens.s2),
             ),
-            const SizedBox(width: AppConstants.space3),
-            // Text placeholder
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    height: 14,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(AppConstants.radiusXS),
-                    ),
+            Wrap(
+              spacing: AppTokens.s2,
+              runSpacing: AppTokens.s2,
+              children: [
+                for (final p in [
+                  TaskPriority.high,
+                  TaskPriority.medium,
+                  TaskPriority.low,
+                ])
+                  TmChip(
+                    label: p.label,
+                    icon: Icons.flag_rounded,
+                    color: _priorityColor(tm, p),
+                    selected: task.priority == p,
+                    onTap: () async {
+                      Navigator.of(ctx).pop();
+                      await repo.updateTask(id: task.id, priority: p);
+                    },
                   ),
-                  if (i % 2 == 0) ...[
-                    const SizedBox(height: 6),
-                    Container(
-                      height: 10,
-                      width: 80,
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerHigh.withOpacity(0.7),
-                        borderRadius: BorderRadius.circular(AppConstants.radiusXS),
-                      ),
+              ],
+            ),
+            if (projects.where((p) => !p.isArchived).isNotEmpty) ...[
+              const SizedBox(height: AppTokens.s3),
+              const TmSectionHeader(
+                title: 'Move to project',
+                padding: EdgeInsets.only(bottom: AppTokens.s2),
+              ),
+              Wrap(
+                spacing: AppTokens.s2,
+                runSpacing: AppTokens.s2,
+                children: [
+                  for (final p in projects.where((p) => !p.isArchived))
+                    TmChip(
+                      label: p.name,
+                      icon: Icons.folder_outlined,
+                      onTap: () async {
+                        Navigator.of(ctx).pop();
+                        await repo.updateTask(id: task.id, projectId: p.id);
+                        if (mounted) {
+                          showTmSnack(
+                            context,
+                            'Moved to ${p.name}',
+                            actionLabel: 'Undo',
+                            onAction: () => repo.updateTask(
+                              id: task.id,
+                              clearProject: true,
+                            ),
+                          );
+                        }
+                      },
                     ),
-                  ],
                 ],
               ),
-            ),
+            ],
+            const SizedBox(height: AppTokens.s4),
           ],
         ),
-      )
-          .animate(onPlay: (c) => c.repeat())
-          .shimmer(duration: 1200.ms, color: colorScheme.surfaceContainer),
+      ),
+    );
+  }
+
+  void _openTriageSheet(List<TaskEntity> openTasks) {
+    if (openTasks.isEmpty) return;
+    showTmSheet<void>(
+      context: context,
+      builder: (ctx) => _InboxTriageSheet(
+        tasks: openTasks,
+        today: _today,
+        onComplete: _completeWithUndo,
+        onDelete: _deleteWithUndo,
+      ),
+    );
+  }
+
+  Future<void> _runBulkAction(String action) async {
+    final ids = _selectedIds.toList();
+    if (ids.isEmpty) return;
+    final repo = ref.read(taskRepositoryProvider);
+
+    switch (action) {
+      case 'today':
+        for (final id in ids) {
+          await repo.updateTask(id: id, dueDate: _today);
+        }
+      case 'high':
+        for (final id in ids) {
+          await repo.updateTask(id: id, priority: TaskPriority.high);
+        }
+      case 'delete':
+        for (final id in ids) {
+          await repo.softDeleteTask(id);
+        }
+        if (mounted) {
+          showTmSnack(
+            context,
+            '${ids.length} tasks deleted',
+            actionLabel: 'Undo',
+            onAction: () async {
+              for (final id in ids) {
+                await repo.restoreTask(id);
+              }
+            },
+          );
+        }
+      case 'project':
+        final projects = ref.read(projectsProvider).valueOrNull ?? const [];
+        if (!mounted || projects.isEmpty) return;
+        final picked = await showTmSheet<String>(
+          context: context,
+          builder: (ctx) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final p in projects.where((p) => !p.isArchived))
+                TmListRow(
+                  title: p.name,
+                  leading: Icon(Icons.folder_rounded, color: context.cs.primary),
+                  onTap: () => Navigator.of(ctx).pop(p.id),
+                ),
+            ],
+          ),
+        );
+        if (picked != null) {
+          for (final id in ids) {
+            await repo.updateTask(id: id, projectId: picked);
+          }
+        }
+    }
+    if (mounted) {
+      setState(() => _selectedIds.clear());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tm = context.tm;
+    final cs = context.cs;
+    final tt = context.tt;
+    final density = ref.watch(
+      preferencesNotifierProvider.select((p) => p.taskDensity),
+    );
+    final inboxAsync = ref.watch(inboxTasksProvider);
+    final completedAsync =
+        _showCompleted ? ref.watch(completedTasksProvider) : null;
+
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar.large(
+            title: _isMultiSelect
+                ? Text('${_selectedIds.length} selected')
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('Inbox'),
+                      inboxAsync.maybeWhen(
+                        data: (tasks) => tasks.isNotEmpty
+                            ? Text(
+                                '${tasks.length} to sort',
+                                style: tt.bodySmall?.copyWith(
+                                  color: tm.mutedFg,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                        orElse: () => const SizedBox.shrink(),
+                      ),
+                    ],
+                  ),
+            leading: _isMultiSelect
+                ? IconButton(
+                    tooltip: 'Clear selection',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => setState(() => _selectedIds.clear()),
+                  )
+                : null,
+            actions: [
+              if (!_isMultiSelect) ...[
+                IconButton(
+                  tooltip: 'Search',
+                  icon: Icon(
+                    _searching ? Icons.close_rounded : Icons.search_rounded,
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      _searching = !_searching;
+                      if (!_searching) {
+                        _searchQuery = '';
+                        _searchController.clear();
+                      }
+                    });
+                  },
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'More options',
+                  icon: const Icon(Icons.more_horiz_rounded),
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'triage':
+                        final tasks = inboxAsync.valueOrNull ?? const [];
+                        _openTriageSheet(tasks);
+                      case 'completed':
+                        setState(() => _showCompleted = !_showCompleted);
+                      case 'settings':
+                        context.push('/settings');
+                    }
+                  },
+                  itemBuilder: (ctx) => [
+                    const PopupMenuItem(
+                      value: 'triage',
+                      child: Text('Sort inbox'),
+                    ),
+                    PopupMenuItem(
+                      value: 'completed',
+                      child: Text(
+                        _showCompleted ? 'Hide completed' : 'Show completed',
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'settings',
+                      child: Text('Settings'),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+          if (_searching)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppTokens.s4,
+                  0,
+                  AppTokens.s4,
+                  AppTokens.s3,
+                ),
+                child: TextField(
+                  controller: _searchController,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    hintText: 'Search tasks and notes',
+                    prefixIcon: Icon(Icons.search_rounded),
+                  ),
+                  onChanged: (v) =>
+                      setState(() => _searchQuery = v.trim().toLowerCase()),
+                ),
+              ),
+            ),
+          if (_isMultiSelect)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppTokens.s4,
+                  0,
+                  AppTokens.s4,
+                  AppTokens.s3,
+                ),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      TmChip(
+                        label: 'Today',
+                        icon: Icons.today_rounded,
+                        onTap: () => _runBulkAction('today'),
+                      ),
+                      const SizedBox(width: AppTokens.s2),
+                      TmChip(
+                        label: 'High priority',
+                        icon: Icons.flag_rounded,
+                        onTap: () => _runBulkAction('high'),
+                      ),
+                      const SizedBox(width: AppTokens.s2),
+                      TmChip(
+                        label: 'Move to project',
+                        icon: Icons.folder_outlined,
+                        onTap: () => _runBulkAction('project'),
+                      ),
+                      const SizedBox(width: AppTokens.s2),
+                      TmChip(
+                        label: 'Delete',
+                        icon: Icons.delete_outline_rounded,
+                        color: tm.destructive,
+                        onTap: () => _runBulkAction('delete'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          inboxAsync.when(
+            loading: () => const SliverToBoxAdapter(child: TmSkeletonList()),
+            error: (err, _) => SliverFillRemaining(
+              child: TmErrorState(
+                message: 'Couldn\'t load Inbox. Try again.',
+                onRetry: () => ref.invalidate(inboxTasksProvider),
+              ),
+            ),
+            data: (openTasks) {
+              final completedList = _showCompleted
+                  ? (completedAsync?.valueOrNull
+                          ?.where((t) => t.projectId == null)
+                          .toList() ??
+                      const <TaskEntity>[])
+                  : const <TaskEntity>[];
+
+              final combined = [...openTasks, ...completedList];
+              final filtered = _searchQuery.isEmpty
+                  ? combined
+                  : combined.where((t) {
+                      final inTitle =
+                          t.title.toLowerCase().contains(_searchQuery);
+                      final inNotes = (t.notes ?? '')
+                          .toLowerCase()
+                          .contains(_searchQuery);
+                      return inTitle || inNotes;
+                    }).toList();
+
+              if (filtered.isEmpty) {
+                return SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: TmEmptyState(
+                    icon: Icons.inbox_rounded,
+                    title: _searchQuery.isNotEmpty
+                        ? 'No matching tasks'
+                        : 'Inbox zero. Nice work.',
+                    subtitle: _searchQuery.isNotEmpty
+                        ? 'Try another search term.'
+                        : null,
+                    actionLabel: _searchQuery.isEmpty ? 'Add task' : null,
+                    onAction: _searchQuery.isEmpty
+                        ? () => showQuickAdd(context)
+                        : null,
+                  ),
+                );
+              }
+
+              return SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppTokens.s4,
+                  AppTokens.s1,
+                  AppTokens.s4,
+                  AppTokens.s6,
+                ),
+                sliver: SliverList.separated(
+                  itemCount: filtered.length + (openTasks.isNotEmpty ? 1 : 0),
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppTokens.s2),
+                  itemBuilder: (context, index) {
+                    if (openTasks.isNotEmpty && index == 0) {
+                      return Row(
+                        children: [
+                          TmButton(
+                            label: 'Sort inbox',
+                            icon: Icons.bolt_rounded,
+                            variant: TmButtonVariant.secondary,
+                            onPressed: () => _openTriageSheet(openTasks),
+                          ),
+                        ],
+                      );
+                    }
+                    final task =
+                        filtered[openTasks.isNotEmpty ? index - 1 : index];
+                    final isSelected = _selectedIds.contains(task.id);
+                    return Dismissible(
+                      key: ValueKey(task.id),
+                      background: Container(
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.only(left: AppTokens.s4),
+                        decoration: BoxDecoration(
+                          color: tm.success.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(AppTokens.rCard),
+                        ),
+                        child: Icon(Icons.check_rounded, color: tm.success),
+                      ),
+                      secondaryBackground: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: AppTokens.s4),
+                        decoration: BoxDecoration(
+                          color: cs.primary.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(AppTokens.rCard),
+                        ),
+                        child: Icon(Icons.tune_rounded, color: cs.primary),
+                      ),
+                      confirmDismiss: (direction) async {
+                        if (direction == DismissDirection.startToEnd) {
+                          await _completeWithUndo(task);
+                          return false;
+                        } else {
+                          _openQuickSort(task);
+                          return false;
+                        }
+                      },
+                      child: TmTaskRow(
+                        title: task.title,
+                        isCompleted: task.isCompleted,
+                        density: density,
+                        selected: isSelected,
+                        dueLabel: _formatDue(task.dueDate),
+                        isOverdue: task.isOverdue,
+                        priorityLabel: task.priority == TaskPriority.none
+                            ? null
+                            : task.priority.label,
+                        priorityColor: _priorityColor(tm, task.priority),
+                        subtaskSummary: task.hasSubtasks
+                            ? '${task.completedSubtaskCount} of ${task.subtaskCount}'
+                            : null,
+                        onToggle: () => _completeWithUndo(task),
+                        onLongPress: () {
+                          HapticFeedback.mediumImpact();
+                          setState(() {
+                            if (isSelected) {
+                              _selectedIds.remove(task.id);
+                            } else {
+                              _selectedIds.add(task.id);
+                            }
+                          });
+                        },
+                        onTap: () {
+                          if (_isMultiSelect) {
+                            setState(() {
+                              if (isSelected) {
+                                _selectedIds.remove(task.id);
+                              } else {
+                                _selectedIds.add(task.id);
+                              }
+                            });
+                          } else {
+                            context.push('/task/${task.id}');
+                          }
+                        },
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _ErrorState extends StatelessWidget {
-  const _ErrorState({required this.message});
-  final String message;
+class _InboxTriageSheet extends ConsumerStatefulWidget {
+  const _InboxTriageSheet({
+    required this.tasks,
+    required this.today,
+    required this.onComplete,
+    required this.onDelete,
+  });
+
+  final List<TaskEntity> tasks;
+  final DateTime today;
+  final Future<void> Function(TaskEntity) onComplete;
+  final Future<void> Function(TaskEntity) onDelete;
+
+  @override
+  ConsumerState<_InboxTriageSheet> createState() => _InboxTriageSheetState();
+}
+
+class _InboxTriageSheetState extends ConsumerState<_InboxTriageSheet> {
+  int _index = 0;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppConstants.space8),
+    final tm = context.tm;
+    final cs = context.cs;
+    final tt = context.tt;
+    final repo = ref.read(taskRepositoryProvider);
+    final projects = ref.watch(projectsProvider).valueOrNull ?? const [];
+
+    if (_index >= widget.tasks.length) {
+      return Padding(
+        padding: const EdgeInsets.all(AppTokens.s6),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.error_outline_rounded,
-              size: 48,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            const SizedBox(height: AppConstants.space4),
-            Text(
-              'Something went wrong',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppConstants.space2),
-            Text(
-              'Please restart the app if the problem persists.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-              textAlign: TextAlign.center,
+            Icon(Icons.check_circle_outline_rounded,
+                size: 40, color: tm.success),
+            const SizedBox(height: AppTokens.s3),
+            Text('Inbox zero. Nice work.', style: tt.titleLarge),
+            const SizedBox(height: AppTokens.s4),
+            TmButton(
+              label: 'Done',
+              onPressed: () => Navigator.of(context).pop(),
             ),
           ],
         ),
+      );
+    }
+
+    final task = widget.tasks[_index];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppTokens.s4,
+        0,
+        AppTokens.s4,
+        AppTokens.s4,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text('Sort inbox', style: tt.headlineMedium),
+              const Spacer(),
+              TmBadge(label: '${_index + 1} of ${widget.tasks.length}'),
+            ],
+          ),
+          const SizedBox(height: AppTokens.s4),
+          TmCard(
+            elevated: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(task.title, style: tt.titleLarge),
+                if (task.hasNotes) ...[
+                  const SizedBox(height: AppTokens.s2),
+                  Text(
+                    task.notes!,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: tt.bodyMedium?.copyWith(color: tm.mutedFg),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: AppTokens.s4),
+          Wrap(
+            spacing: AppTokens.s2,
+            runSpacing: AppTokens.s2,
+            children: [
+              TmButton(
+                label: 'Today',
+                icon: Icons.today_rounded,
+                variant: TmButtonVariant.secondary,
+                onPressed: () async {
+                  await repo.updateTask(id: task.id, dueDate: widget.today);
+                  if (mounted) setState(() => _index++);
+                },
+              ),
+              TmButton(
+                label: 'Tomorrow',
+                icon: Icons.wb_sunny_outlined,
+                variant: TmButtonVariant.secondary,
+                onPressed: () async {
+                  await repo.updateTask(
+                    id: task.id,
+                    dueDate: widget.today.add(const Duration(days: 1)),
+                  );
+                  if (mounted) setState(() => _index++);
+                },
+              ),
+              TmButton(
+                label: 'Later',
+                icon: Icons.schedule_rounded,
+                variant: TmButtonVariant.secondary,
+                onPressed: () async {
+                  await repo.updateTask(
+                    id: task.id,
+                    urgentOverride: false,
+                    importantOverride: false,
+                  );
+                  if (mounted) setState(() => _index++);
+                },
+              ),
+              if (projects.where((p) => !p.isArchived).isNotEmpty)
+                TmButton(
+                  label: 'Project',
+                  icon: Icons.folder_outlined,
+                  variant: TmButtonVariant.secondary,
+                  onPressed: () async {
+                    final picked = await showModalBottomSheet<String>(
+                      context: context,
+                      useRootNavigator: true,
+                      showDragHandle: true,
+                      backgroundColor: tm.popover,
+                      builder: (ctx) => Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final p in projects.where((p) => !p.isArchived))
+                            TmListRow(
+                              title: p.name,
+                              leading: Icon(Icons.folder_rounded,
+                                  color: cs.primary),
+                              onTap: () => Navigator.of(ctx).pop(p.id),
+                            ),
+                        ],
+                      ),
+                    );
+                    if (picked != null) {
+                      await repo.updateTask(id: task.id, projectId: picked);
+                      if (mounted) setState(() => _index++);
+                    }
+                  },
+                ),
+              TmButton(
+                label: 'Delete',
+                icon: Icons.delete_outline_rounded,
+                variant: TmButtonVariant.destructive,
+                onPressed: () async {
+                  await widget.onDelete(task);
+                  if (mounted) setState(() => _index++);
+                },
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

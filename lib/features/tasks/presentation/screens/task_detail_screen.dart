@@ -1,19 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
-import 'package:orbit_todo/core/constants/app_constants.dart';
-import 'package:orbit_todo/core/widgets/orbit_checkbox.dart';
-import 'package:orbit_todo/features/tasks/application/tasks_provider.dart';
-import 'package:orbit_todo/features/tasks/domain/task_entity.dart';
-import 'package:orbit_todo/features/tasks/domain/task_priority.dart';
-import 'package:orbit_todo/features/projects/application/projects_provider.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../data/local/database.dart';
+import '../../../../ui/ui.dart';
+import '../../../projects/application/projects_provider.dart';
+import '../../application/tasks_provider.dart';
+import '../../domain/task_entity.dart';
+import '../../domain/task_priority.dart';
 
-/// Task detail and edit screen.
-/// Professional design with scrollable instant pickers and high contrast surfaces.
 class TaskDetailScreen extends ConsumerStatefulWidget {
   const TaskDetailScreen({super.key, required this.taskId});
+
   final String taskId;
 
   @override
@@ -21,996 +24,643 @@ class TaskDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
-  late final TextEditingController _titleController;
-  late final TextEditingController _notesController;
-  late final TextEditingController _subtaskController;
-  bool _isEditingTitle = false;
-  bool _isEditingNotes = false;
+  final _titleController = TextEditingController();
+  final _notesController = TextEditingController();
+  final _subtaskController = TextEditingController();
 
-  TaskEntity? _task;
-
-  @override
-  void initState() {
-    super.initState();
-    _titleController = TextEditingController();
-    _notesController = TextEditingController();
-    _subtaskController = TextEditingController();
-  }
+  Timer? _saveDebounce;
+  bool _initializedFromTask = false;
+  String _lastSavedTitle = '';
+  String _lastSavedNotes = '';
 
   @override
   void dispose() {
+    _saveDebounce?.cancel();
+    _flushPendingEdits();
     _titleController.dispose();
     _notesController.dispose();
     _subtaskController.dispose();
     super.dispose();
   }
 
-  void _loadTask(TaskEntity task) {
-    if (_task == null || _task!.id != task.id) {
+  void _syncControllers(TaskEntity task) {
+    if (!_initializedFromTask) {
       _titleController.text = task.title;
       _notesController.text = task.notes ?? '';
-    } else {
-      if (!_isEditingTitle) _titleController.text = task.title;
-      if (!_isEditingNotes) _notesController.text = task.notes ?? '';
+      _lastSavedTitle = task.title;
+      _lastSavedNotes = task.notes ?? '';
+      _initializedFromTask = true;
     }
-    _task = task;
   }
 
-  Future<void> _saveTitle() async {
-    if (_task == null) return;
-    final newTitle = _titleController.text.trim();
-    if (newTitle.isNotEmpty && newTitle != _task!.title) {
-      await ref.read(taskActionsProvider.notifier).updateTask(
-            id: _task!.id,
-            title: newTitle,
-          );
-    }
-    setState(() => _isEditingTitle = false);
+  void _scheduleAutosave() {
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 400), _flushPendingEdits);
   }
 
-  Future<void> _saveNotes() async {
-    if (_task == null) return;
-    final newNotes = _notesController.text.trim();
-    if (newNotes != (_task!.notes ?? '')) {
-      await ref.read(taskActionsProvider.notifier).updateTask(
-            id: _task!.id,
-            notes: newNotes.isEmpty ? null : newNotes,
-          );
-    }
-    setState(() => _isEditingNotes = false);
+  Future<void> _flushPendingEdits() async {
+    if (!_initializedFromTask) return;
+    final title = _titleController.text.trim();
+    final notes = _notesController.text.trim();
+    if (title.isEmpty) return;
+    if (title == _lastSavedTitle && notes == _lastSavedNotes) return;
+
+    _lastSavedTitle = title;
+    _lastSavedNotes = notes;
+    await ref.read(taskRepositoryProvider).updateTask(
+          id: widget.taskId,
+          title: title,
+          notes: notes,
+        );
   }
 
-  bool _hasUnsavedEdits(TaskEntity task) {
-    final titleChanged = _isEditingTitle && _titleController.text.trim() != task.title;
-    final notesChanged = _isEditingNotes && _notesController.text.trim() != (task.notes ?? '');
-    return titleChanged || notesChanged;
+  Color _priorityColor(TmColors tm, TaskPriority p) => switch (p) {
+        TaskPriority.urgent || TaskPriority.high => tm.destructive,
+        TaskPriority.medium => tm.warning,
+        TaskPriority.low => tm.info,
+        TaskPriority.none => tm.mutedFg,
+      };
+
+  String _formatDate(DateTime date) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
-  Future<bool?> _showUnsavedChangesSheet(BuildContext context) {
-    return showModalBottomSheet<bool>(
+  Future<void> _pickDueDate(TaskEntity task) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await showDatePicker(
       context: context,
-      isScrollControlled: true,
+      initialDate: task.dueDate ?? today,
+      firstDate: today.subtract(const Duration(days: 365)),
+      lastDate: today.add(const Duration(days: 365 * 5)),
+    );
+    if (picked != null && mounted) {
+      await ref
+          .read(taskRepositoryProvider)
+          .updateTask(id: task.id, dueDate: picked);
+    }
+  }
+
+  Future<void> _pickDueTime(TaskEntity task) async {
+    final initial = TimeOfDay.now();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+    );
+    if (picked != null && mounted) {
+      final hhmm =
+          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+      await ref
+          .read(taskRepositoryProvider)
+          .updateTask(id: task.id, dueTime: hhmm);
+    }
+  }
+
+  Future<void> _pickProject(TaskEntity task) async {
+    final projects = ref.read(projectsProvider).valueOrNull ?? const [];
+    final tm = context.tm;
+    final cs = context.cs;
+    final picked = await showTmSheet<String>(
+      context: context,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TmListRow(
+            title: 'Inbox',
+            leading: Icon(Icons.inbox_rounded, color: tm.mutedFg),
+            trailing: task.projectId == null
+                ? Icon(Icons.check_rounded, color: cs.primary)
+                : null,
+            onTap: () => Navigator.of(ctx).pop('__inbox__'),
+          ),
+          for (final p in projects.where((p) => !p.isArchived))
+            TmListRow(
+              title: p.name,
+              leading: Icon(Icons.folder_rounded, color: cs.primary),
+              trailing: task.projectId == p.id
+                  ? Icon(Icons.check_rounded, color: cs.primary)
+                  : null,
+              onTap: () => Navigator.of(ctx).pop(p.id),
+            ),
+        ],
+      ),
+    );
+    if (picked != null && mounted) {
+      await ref.read(taskRepositoryProvider).updateTask(
+            id: task.id,
+            projectId: picked == '__inbox__' ? null : picked,
+            clearProject: picked == '__inbox__',
+          );
+    }
+  }
+
+  Future<void> _moveToQuadrant(TaskEntity task) async {
+    final tm = context.tm;
+    final tt = context.tt;
+    final repo = ref.read(taskRepositoryProvider);
+
+    await showTmSheet<void>(
+      context: context,
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(AppConstants.space4),
+        padding: const EdgeInsets.fromLTRB(
+          AppTokens.s4,
+          0,
+          AppTokens.s4,
+          AppTokens.s4,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Unsaved Changes', style: Theme.of(ctx).textTheme.titleMedium),
-            const SizedBox(height: AppConstants.space2),
-            Text(
-              'You have modified task details. Would you like to save before leaving?',
-              style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                  ),
-            ),
-            const SizedBox(height: AppConstants.space4),
-            ListTile(
-              leading: const Icon(Icons.save_outlined),
-              title: const Text('Save & Leave'),
+            Text('Move to quadrant', style: tt.headlineMedium),
+            const SizedBox(height: AppTokens.s2),
+            TmListRow(
+              title: 'Do first',
+              subtitle: 'Urgent and important',
+              leading: _Dot(color: tm.q1),
               onTap: () async {
-                await _saveTitle();
-                await _saveNotes();
-                if (ctx.mounted) Navigator.pop(ctx, true);
+                Navigator.of(ctx).pop();
+                await repo.updateTask(
+                  id: task.id,
+                  urgentOverride: true,
+                  importantOverride: true,
+                );
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline_rounded),
-              title: const Text('Discard Changes'),
-              onTap: () => Navigator.pop(ctx, true),
+            TmListRow(
+              title: 'Schedule',
+              subtitle: 'Important, not urgent',
+              leading: _Dot(color: tm.q2),
+              onTap: () async {
+                Navigator.of(ctx).pop();
+                await repo.updateTask(
+                  id: task.id,
+                  urgentOverride: false,
+                  importantOverride: true,
+                );
+              },
             ),
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('Keep Editing'),
-              onTap: () => Navigator.pop(ctx, false),
+            TmListRow(
+              title: 'Delegate',
+              subtitle: 'Urgent, not important',
+              leading: _Dot(color: tm.q3),
+              onTap: () async {
+                Navigator.of(ctx).pop();
+                await repo.updateTask(
+                  id: task.id,
+                  urgentOverride: true,
+                  importantOverride: false,
+                );
+              },
             ),
-            SizedBox(height: MediaQuery.of(context).padding.bottom),
+            TmListRow(
+              title: 'Someday',
+              subtitle: 'Not urgent, not important',
+              leading: _Dot(color: tm.q4),
+              onTap: () async {
+                Navigator.of(ctx).pop();
+                await repo.updateTask(
+                  id: task.id,
+                  urgentOverride: false,
+                  importantOverride: false,
+                );
+              },
+            ),
+            TmListRow(
+              title: 'Reset to smart sort',
+              leading: Icon(Icons.auto_awesome_rounded, color: tm.mutedFg),
+              onTap: () async {
+                Navigator.of(ctx).pop();
+                await repo.updateTask(id: task.id, clearOverrides: true);
+              },
+            ),
           ],
         ),
       ),
     );
   }
 
+  Future<void> _deleteTask(TaskEntity task) async {
+    final repo = ref.read(taskRepositoryProvider);
+    await repo.softDeleteTask(task.id);
+    if (!mounted) return;
+    context.pop();
+    showTmSnack(
+      context,
+      'Task deleted',
+      actionLabel: 'Undo',
+      onAction: () => repo.restoreTask(task.id),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final tm = context.tm;
+    final cs = context.cs;
+    final tt = context.tt;
     final taskAsync = ref.watch(singleTaskProvider(widget.taskId));
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
 
-    return taskAsync.when(
-      data: (task) {
-        if (task == null) {
-          return Scaffold(
-            appBar: AppBar(title: const Text('Task Details')),
-            body: const Center(child: Text('Task not found')),
-          );
-        }
-        _loadTask(task);
-
-        final hasEdits = _hasUnsavedEdits(task);
-
-        return PopScope(
-          canPop: !hasEdits,
-          onPopInvokedWithResult: (didPop, result) async {
-            if (!didPop && hasEdits) {
-              final shouldLeave = await _showUnsavedChangesSheet(context);
-              if (shouldLeave == true && context.mounted) {
-                context.pop();
-              }
-            }
-          },
-          child: Scaffold(
-            appBar: AppBar(
-              leading: IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new_rounded),
-                onPressed: () async {
-                  if (hasEdits) {
-                    final shouldLeave = await _showUnsavedChangesSheet(context);
-                    if (shouldLeave == true && context.mounted) {
-                      context.pop();
-                    }
-                  } else {
-                    context.pop();
-                  }
-                },
-              ),
-              title: Text(
-                task.projectName ?? 'Task Details',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              centerTitle: true,
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.more_vert_rounded),
-                  onPressed: () => _showTaskMenu(context, task),
-                ),
-              ],
-            ),
-            body: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppConstants.space4,
-                vertical: AppConstants.space2,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // ── Hero Title Card (Crisp Surface + High Contrast Checkbox) ──
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppConstants.space4),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surface,
-                      borderRadius: BorderRadius.circular(AppConstants.radiusLG),
-                      border: Border.all(
-                        color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.03),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: OrbitCheckbox(
-                            isChecked: task.isCompleted,
-                            onChanged: (_) => ref
-                                .read(taskActionsProvider.notifier)
-                                .toggleCompleted(task.id, completed: !task.isCompleted),
-                            borderColor: task.priority != TaskPriority.none
-                                ? task.priority.colorFor(theme.brightness)
-                                : colorScheme.primary,
-                            checkColor: task.priority != TaskPriority.none
-                                ? task.priority.colorFor(theme.brightness)
-                                : colorScheme.primary,
-                            size: 26,
-                          ),
-                        ),
-                        const SizedBox(width: AppConstants.space3),
-                        Expanded(
-                          child: _isEditingTitle
-                              ? TextField(
-                                  controller: _titleController,
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                  decoration: const InputDecoration(
-                                    border: InputBorder.none,
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
-                                  textCapitalization: TextCapitalization.sentences,
-                                  maxLines: null,
-                                  autofocus: true,
-                                  onEditingComplete: _saveTitle,
-                                  onTapOutside: (_) => _saveTitle(),
-                                )
-                              : GestureDetector(
-                                  onTap: () => setState(() => _isEditingTitle = true),
-                                  child: Text(
-                                    task.title,
-                                    style: theme.textTheme.titleLarge?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      color: task.isCompleted
-                                          ? colorScheme.onSurface.withValues(alpha: 0.5)
-                                          : colorScheme.onSurface,
-                                      decoration: task.isCompleted
-                                          ? TextDecoration.lineThrough
-                                          : null,
-                                    ),
-                                  ),
-                                ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: AppConstants.space4),
-
-                  // ── Properties Surface Card (Instant Pickers) ────────────
-                  Container(
-                    decoration: BoxDecoration(
-                      color: colorScheme.surface,
-                      borderRadius: BorderRadius.circular(AppConstants.radiusLG),
-                      border: Border.all(
-                        color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.03),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      children: [
-                        // Due Date Property Row
-                        _PropertyTile(
-                          icon: Icons.calendar_today_rounded,
-                          iconColor: task.isOverdue
-                              ? colorScheme.error
-                              : task.dueDate != null
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurfaceVariant,
-                          label: 'Due date',
-                          valueText: task.dueDate != null
-                              ? DateFormat('EEE, d MMM yyyy').format(task.dueDate!)
-                              : 'No due date',
-                          valueColor: task.isOverdue
-                              ? colorScheme.error
-                              : task.dueDate != null
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurfaceVariant,
-                          isAccent: task.dueDate != null,
-                          onTap: () => _showInstantDatePicker(context, task),
-                        ),
-                        const Divider(height: 1, indent: 56),
-
-                        // Priority Property Row
-                        _PropertyTile(
-                          icon: task.priority.icon,
-                          iconColor: task.priority != TaskPriority.none
-                              ? task.priority.colorFor(theme.brightness)
-                              : colorScheme.onSurfaceVariant,
-                          label: 'Priority',
-                          valueText: task.priority != TaskPriority.none
-                              ? task.priority.label
-                              : 'No priority',
-                          valueColor: task.priority != TaskPriority.none
-                              ? task.priority.colorFor(theme.brightness)
-                              : colorScheme.onSurfaceVariant,
-                          isAccent: task.priority != TaskPriority.none,
-                          onTap: () => _showInstantPriorityPicker(context, task),
-                        ),
-                        const Divider(height: 1, indent: 56),
-
-                        // Project Property Row
-                        _PropertyTile(
-                          icon: Icons.folder_open_rounded,
-                          iconColor: task.projectId != null
-                              ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant,
-                          label: 'Project',
-                          valueText: task.projectName ?? 'Inbox',
-                          valueColor: task.projectId != null
-                              ? colorScheme.onSurface
-                              : colorScheme.onSurfaceVariant,
-                          isAccent: task.projectId != null,
-                          onTap: () => _showInstantProjectPicker(context, task),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: AppConstants.space5),
-
-                  // ── Notes Card ───────────────────────────────────────────
-                  Text(
-                    'NOTES',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colorScheme.primary,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.1,
-                    ),
-                  ),
-                  const SizedBox(height: AppConstants.space2),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppConstants.space3),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surface,
-                      borderRadius: BorderRadius.circular(AppConstants.radiusMD),
-                      border: Border.all(
-                        color: _isEditingNotes
-                            ? colorScheme.primary
-                            : colorScheme.outlineVariant.withValues(alpha: 0.4),
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.02),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: _isEditingNotes
-                        ? TextField(
-                            controller: _notesController,
-                            maxLines: null,
-                            minLines: 3,
-                            style: theme.textTheme.bodyMedium,
-                            decoration: const InputDecoration(
-                              hintText: 'Add extra context, links, or instructions…',
-                              border: InputBorder.none,
-                              isDense: true,
-                            ),
-                            autofocus: true,
-                            onTapOutside: (_) => _saveNotes(),
-                          )
-                        : GestureDetector(
-                            onTap: () => setState(() => _isEditingNotes = true),
-                            child: Text(
-                              task.notes?.isNotEmpty == true
-                                  ? task.notes!
-                                  : 'Tap to add notes…',
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: task.notes?.isNotEmpty == true
-                                    ? colorScheme.onSurface
-                                    : colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                              ),
-                            ),
-                          ),
-                  ),
-
-                  const SizedBox(height: AppConstants.space5),
-
-                  // ── Subtasks Card ─────────────────────────────────────────
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'SUBTASKS',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.primary,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.1,
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Task details'),
+        actions: [
+          taskAsync.maybeWhen(
+            data: (task) => task == null
+                ? const SizedBox.shrink()
+                : PopupMenuButton<String>(
+                    tooltip: 'More options',
+                    icon: const Icon(Icons.more_horiz_rounded),
+                    onSelected: (v) {
+                      if (v == 'delete') _deleteTask(task);
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Text(
+                          'Delete task',
+                          style: tt.bodyMedium?.copyWith(color: tm.destructive),
                         ),
                       ),
-                      if (task.hasSubtasks)
-                        Text(
-                          '${task.completedSubtaskCount}/${task.subtasks.length}',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
                     ],
                   ),
-                  const SizedBox(height: AppConstants.space2),
-
-                  if (task.hasSubtasks) ...[
-                    // Subtask Progress Bar
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: task.completedSubtaskCount / task.subtasks.length,
-                        minHeight: 6,
-                        backgroundColor: colorScheme.surfaceContainerHighest,
-                        valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
-                      ),
-                    ),
-                    const SizedBox(height: AppConstants.space3),
-
-                    // Subtask List
-                    ...task.subtasks.map((subtask) {
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: AppConstants.space2),
-                        decoration: BoxDecoration(
-                          color: colorScheme.surface,
-                          borderRadius: BorderRadius.circular(AppConstants.radiusMD),
-                          border: Border.all(
-                            color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-                          ),
-                        ),
-                        child: ListTile(
-                          dense: true,
-                          leading: Checkbox(
-                            value: subtask.isCompleted,
-                            onChanged: (val) {
-                              ref.read(taskRepositoryProvider).toggleSubtask(
-                                    subtask.id,
-                                    completed: val ?? false,
-                                  );
-                            },
-                          ),
-                          title: Text(
-                            subtask.title,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              decoration: subtask.isCompleted
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                              color: subtask.isCompleted
-                                  ? colorScheme.onSurfaceVariant
-                                  : colorScheme.onSurface,
-                            ),
-                          ),
-                          trailing: IconButton(
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                            onPressed: () {
-                              ref.read(taskRepositoryProvider).deleteSubtask(subtask.id);
-                            },
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ],
-
-                  // Inline Subtask Adder
-                  Container(
-                    margin: const EdgeInsets.only(top: AppConstants.space1),
-                    padding: const EdgeInsets.symmetric(horizontal: AppConstants.space3),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.25),
-                      borderRadius: BorderRadius.circular(AppConstants.radiusMD),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.add_rounded, color: colorScheme.primary, size: 20),
-                        const SizedBox(width: AppConstants.space2),
-                        Expanded(
-                          child: TextField(
-                            controller: _subtaskController,
-                            decoration: const InputDecoration(
-                              hintText: 'Add subtask…',
-                              border: InputBorder.none,
-                              isDense: true,
-                            ),
-                            onSubmitted: (val) {
-                              final text = val.trim();
-                              if (text.isNotEmpty) {
-                                ref
-                                    .read(taskRepositoryProvider)
-                                    .addSubtask(task.id, text);
-                                _subtaskController.clear();
-                              }
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: AppConstants.space8),
-
-                  // ── Metadata Footer ───────────────────────────────────────
-                  Center(
-                    child: Column(
-                      children: [
-                        Text(
-                          'Created ${DateFormat('d MMM yyyy, HH:mm').format(task.createdAt)}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                          ),
-                        ),
-                        if (task.completedAt != null)
-                          Text(
-                            'Completed ${DateFormat('d MMM yyyy, HH:mm').format(task.completedAt!)}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.primary.withValues(alpha: 0.7),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppConstants.space6),
-                ],
-              ),
-            ),
+            orElse: () => const SizedBox.shrink(),
           ),
-        );
-      },
-      loading: () => Scaffold(
-        appBar: AppBar(),
-        body: const Center(child: CircularProgressIndicator()),
+        ],
       ),
-      error: (err, _) => Scaffold(
-        appBar: AppBar(),
-        body: Center(child: Text('Error: $err')),
-      ),
-    );
-  }
-
-  // ── Instant Pickers (Overflow Proof) ──────────────────────────────────────
-
-  /// Instant Date Picker Sheet with quick presets (Today, Tomorrow, Weekend, Custom).
-  void _showInstantDatePicker(BuildContext context, TaskEntity task) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final tomorrow = today.add(const Duration(days: 1));
-    final weekend = today.add(Duration(days: (6 - today.weekday) % 7 + 1));
-    final nextWeek = today.add(const Duration(days: 7));
-
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(ctx).size.height * 0.75,
+      body: taskAsync.when(
+        loading: () => const TmSkeletonList(count: 4),
+        error: (_, _) => TmErrorState(
+          message: 'Couldn\'t load task. Try again.',
+          onRetry: () => ref.invalidate(singleTaskProvider(widget.taskId)),
         ),
-        decoration: BoxDecoration(
-          color: Theme.of(ctx).colorScheme.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        padding: EdgeInsets.fromLTRB(
-          AppConstants.space4,
-          AppConstants.space3,
-          AppConstants.space4,
-          MediaQuery.of(ctx).padding.bottom + AppConstants.space4,
-        ),
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+        data: (task) {
+          if (task == null) {
+            return const TmEmptyState(
+              icon: Icons.task_alt_rounded,
+              title: 'Task not found',
+            );
+          }
+
+          _syncControllers(task);
+          final repo = ref.read(taskRepositoryProvider);
+
+          final priorityIndex = switch (task.priority) {
+            TaskPriority.low => 1,
+            TaskPriority.medium => 2,
+            TaskPriority.high || TaskPriority.urgent => 3,
+            _ => 0,
+          };
+
+          return ListView(
+            padding: const EdgeInsets.all(AppTokens.s4),
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Theme.of(ctx).colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppConstants.space3),
-              Text('Set Due Date', style: Theme.of(ctx).textTheme.titleMedium),
-              const SizedBox(height: AppConstants.space4),
-
-              ListTile(
-                leading: const Icon(Icons.wb_sunny_outlined, color: Colors.orange),
-                title: const Text('Today'),
-                subtitle: Text(DateFormat('EEE, d MMM').format(today)),
-                onTap: () => _applyDueDate(today, ctx),
-              ),
-              ListTile(
-                leading: const Icon(Icons.wb_twilight_rounded, color: Colors.indigo),
-                title: const Text('Tomorrow'),
-                subtitle: Text(DateFormat('EEE, d MMM').format(tomorrow)),
-                onTap: () => _applyDueDate(tomorrow, ctx),
-              ),
-              ListTile(
-                leading: const Icon(Icons.weekend_outlined, color: Colors.teal),
-                title: const Text('This Weekend'),
-                subtitle: Text(DateFormat('EEE, d MMM').format(weekend)),
-                onTap: () => _applyDueDate(weekend, ctx),
-              ),
-              ListTile(
-                leading: const Icon(Icons.next_week_outlined, color: Colors.purple),
-                title: const Text('Next Week'),
-                subtitle: Text(DateFormat('EEE, d MMM').format(nextWeek)),
-                onTap: () => _applyDueDate(nextWeek, ctx),
-              ),
-              const Divider(),
-              ListTile(
-                leading: const Icon(Icons.calendar_month_rounded),
-                title: const Text('Pick Custom Date…'),
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: task.dueDate ?? DateTime.now(),
-                    firstDate: DateTime.now().subtract(const Duration(days: 365)),
-                    lastDate: DateTime.now().add(const Duration(days: 365 * 5)),
-                  );
-                  if (picked != null && mounted) {
-                    await ref.read(taskActionsProvider.notifier).updateTask(
-                          id: task.id,
-                          dueDate: picked,
-                        );
-                    setState(() {});
-                  }
-                },
-              ),
-              if (task.dueDate != null)
-                ListTile(
-                  leading: const Icon(Icons.clear_rounded, color: Colors.red),
-                  title: const Text('Remove Due Date', style: TextStyle(color: Colors.red)),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await ref.read(taskActionsProvider.notifier).updateTask(
-                          id: task.id,
-                          clearDueDate: true,
-                        );
-                    setState(() {});
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _applyDueDate(DateTime date, BuildContext sheetContext) async {
-    Navigator.pop(sheetContext);
-    await ref.read(taskActionsProvider.notifier).updateTask(
-          id: widget.taskId,
-          dueDate: date,
-        );
-    if (mounted) setState(() {});
-  }
-
-  /// Instant Priority Picker Sheet.
-  void _showInstantPriorityPicker(BuildContext context, TaskEntity task) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(ctx).size.height * 0.75,
-        ),
-        decoration: BoxDecoration(
-          color: Theme.of(ctx).colorScheme.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        ),
-        padding: EdgeInsets.fromLTRB(
-          AppConstants.space4,
-          AppConstants.space3,
-          AppConstants.space4,
-          MediaQuery.of(ctx).padding.bottom + AppConstants.space4,
-        ),
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Theme.of(ctx).colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppConstants.space3),
-              Text('Set Priority', style: Theme.of(ctx).textTheme.titleMedium),
-              const SizedBox(height: AppConstants.space4),
-              ...TaskPriority.values.map((p) {
-                final color = p == TaskPriority.none
-                    ? Theme.of(ctx).colorScheme.onSurfaceVariant
-                    : p.colorFor(Theme.of(ctx).brightness);
-                final isSelected = task.priority == p;
-
-                return ListTile(
-                  leading: Icon(p.icon, color: color),
-                  title: Text(p.label),
-                  trailing: isSelected
-                      ? Icon(Icons.check_rounded, color: Theme.of(ctx).colorScheme.primary)
-                      : null,
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    await ref.read(taskActionsProvider.notifier).updateTask(
-                          id: task.id,
-                          priority: p.value,
-                        );
-                    if (mounted) setState(() {});
-                  },
-                );
-              }),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Instant Project Picker Sheet (Overflow Safe).
-  void _showInstantProjectPicker(BuildContext context, TaskEntity task) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Consumer(
-        builder: (context, ref, _) {
-          final projectsAsync = ref.watch(projectsProvider);
-
-          return Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(ctx).size.height * 0.75,
-            ),
-            decoration: BoxDecoration(
-              color: Theme.of(ctx).colorScheme.surface,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            ),
-            padding: EdgeInsets.fromLTRB(
-              AppConstants.space4,
-              AppConstants.space3,
-              AppConstants.space4,
-              MediaQuery.of(ctx).padding.bottom + AppConstants.space4,
-            ),
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+              // 1. Inline editable title + check circle
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Center(
-                    child: Container(
-                      width: 36,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Theme.of(ctx).colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
-                        borderRadius: BorderRadius.circular(2),
+                  Semantics(
+                    button: true,
+                    checked: task.isCompleted,
+                    label:
+                        task.isCompleted ? 'Mark incomplete' : 'Mark complete',
+                    child: InkWell(
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        repo.toggleTaskCompleted(
+                          task.id,
+                          completed: !task.isCompleted,
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(AppTokens.rPill),
+                      child: SizedBox(
+                        width: AppTokens.minTouch,
+                        height: AppTokens.minTouch,
+                        child: Center(
+                          child: Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: task.isCompleted
+                                  ? tm.success
+                                  : cs.surface.withValues(alpha: 0),
+                              border: Border.all(
+                                color: task.isCompleted
+                                    ? tm.success
+                                    : _priorityColor(tm, task.priority),
+                                width: 2,
+                              ),
+                            ),
+                            child: task.isCompleted
+                                ? Icon(
+                                    Icons.check_rounded,
+                                    size: 16,
+                                    color: cs.onPrimary,
+                                  )
+                                : null,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: AppConstants.space3),
-                  Text('Move to Project', style: Theme.of(ctx).textTheme.titleMedium),
-                  const SizedBox(height: AppConstants.space4),
-
-                  // Inbox Option
-                  ListTile(
-                    leading: const Icon(Icons.inbox_rounded),
-                    title: const Text('Inbox'),
-                    trailing: task.projectId == null
-                        ? Icon(Icons.check_rounded, color: Theme.of(ctx).colorScheme.primary)
-                        : null,
-                    onTap: () async {
-                      Navigator.pop(ctx);
-                      await ref.read(taskActionsProvider.notifier).updateTask(
-                            id: task.id,
-                            clearProject: true,
-                          );
-                      if (mounted) setState(() {});
-                    },
-                  ),
-                  const Divider(),
-
-                  // User Projects
-                  projectsAsync.when(
-                    data: (projects) => Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: projects.map((proj) {
-                        final isSelected = task.projectId == proj.id;
-                        final projColor = _parseColor(proj.colorHex);
-
-                        return ListTile(
-                          leading: Container(
-                            width: 24,
-                            height: 24,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: projColor,
-                            ),
-                            child: Icon(
-                              _parseIcon(proj.icon),
-                              size: 14,
-                              color: Colors.white,
-                            ),
-                          ),
-                          title: Text(proj.name),
-                          trailing: isSelected
-                              ? Icon(Icons.check_rounded, color: Theme.of(ctx).colorScheme.primary)
-                              : null,
-                          onTap: () async {
-                            Navigator.pop(ctx);
-                            await ref.read(taskActionsProvider.notifier).updateTask(
-                                  id: task.id,
-                                  projectId: proj.id,
-                                );
-                            if (mounted) setState(() {});
-                          },
-                        );
-                      }).toList(),
+                  const SizedBox(width: AppTokens.s2),
+                  Expanded(
+                    child: TextField(
+                      controller: _titleController,
+                      maxLines: null,
+                      textCapitalization: TextCapitalization.sentences,
+                      style: tt.headlineMedium?.copyWith(
+                        decoration: task.isCompleted
+                            ? TextDecoration.lineThrough
+                            : null,
+                      ),
+                      decoration: const InputDecoration(
+                        hintText: 'Task title',
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        filled: false,
+                        contentPadding: EdgeInsets.symmetric(
+                          vertical: AppTokens.s2,
+                        ),
+                      ),
+                      onChanged: (_) => _scheduleAutosave(),
                     ),
-                    loading: () => const Center(child: CircularProgressIndicator()),
-                    error: (_, __) => const SizedBox(),
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: AppTokens.s3),
+
+              // 2. Primary action row
+              Row(
+                children: [
+                  Expanded(
+                    child: TmButton(
+                      label: 'Start focus',
+                      icon: Icons.play_arrow_rounded,
+                      onPressed: () {
+                        context.go('/pomodoro?taskId=${task.id}');
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: AppTokens.s2),
+                  Expanded(
+                    child: TmButton(
+                      label: 'Move to quadrant',
+                      icon: Icons.grid_view_rounded,
+                      variant: TmButtonVariant.secondary,
+                      onPressed: () => _moveToQuadrant(task),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppTokens.s4),
+
+              // 3. One grouped card: Due, Priority, Project
+              TmCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    TmListRow(
+                      title: 'Due',
+                      leading: Icon(Icons.calendar_today_rounded,
+                          size: 20, color: tm.mutedFg),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            task.dueDate != null
+                                ? '${_formatDate(task.dueDate!)}${task.dueTime != null ? ' · ${task.dueTime}' : ''}'
+                                : 'No due date',
+                            style: tt.bodyMedium?.copyWith(
+                              color: task.isOverdue
+                                  ? tm.destructive
+                                  : tm.mutedFg,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          if (task.dueDate != null) ...[
+                            const SizedBox(width: AppTokens.s1),
+                            IconButton(
+                              tooltip: 'Set time',
+                              icon: Icon(Icons.schedule_rounded,
+                                  size: 18, color: tm.mutedFg),
+                              onPressed: () => _pickDueTime(task),
+                            ),
+                            IconButton(
+                              tooltip: 'Clear due date',
+                              icon: Icon(Icons.close_rounded,
+                                  size: 18, color: tm.mutedFg),
+                              onPressed: () => repo.updateTask(
+                                id: task.id,
+                                clearDueDate: true,
+                                clearDueTime: true,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      onTap: () => _pickDueDate(task),
+                    ),
+                    const Divider(),
+                    Padding(
+                      padding: const EdgeInsets.all(AppTokens.s3),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Priority',
+                            style: tt.labelMedium?.copyWith(color: tm.mutedFg),
+                          ),
+                          const SizedBox(height: AppTokens.s2),
+                          TmSegmented<int>(
+                            scrollable: false,
+                            selected: priorityIndex,
+                            onChanged: (idx) {
+                              final p = switch (idx) {
+                                1 => TaskPriority.low,
+                                2 => TaskPriority.medium,
+                                3 => TaskPriority.high,
+                                _ => TaskPriority.none,
+                              };
+                              repo.updateTask(id: task.id, priority: p);
+                            },
+                            items: const [
+                              TmSegmentItem(value: 0, label: 'None'),
+                              TmSegmentItem(value: 1, label: 'Low'),
+                              TmSegmentItem(value: 2, label: 'Med'),
+                              TmSegmentItem(value: 3, label: 'High'),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(),
+                    TmListRow(
+                      title: 'Project',
+                      leading: Icon(Icons.folder_outlined,
+                          size: 20, color: tm.mutedFg),
+                      trailing: Text(
+                        task.projectName ?? 'Inbox',
+                        style: tt.bodyMedium?.copyWith(color: tm.mutedFg),
+                      ),
+                      showChevron: true,
+                      onTap: () => _pickProject(task),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppTokens.s4),
+
+              // 4. Notes (auto-growing)
+              const TmSectionHeader(
+                title: 'Notes',
+                padding: EdgeInsets.only(bottom: AppTokens.s2),
+              ),
+              TextField(
+                controller: _notesController,
+                maxLines: null,
+                minLines: 2,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  hintText: 'Add notes',
+                ),
+                onChanged: (_) => _scheduleAutosave(),
+              ),
+              const SizedBox(height: AppTokens.s4),
+
+              // 5. Subtasks (inline add + reorder + progress)
+              TmSectionHeader(
+                title: 'Subtasks',
+                padding: const EdgeInsets.only(bottom: AppTokens.s2),
+                trailing: task.hasSubtasks
+                    ? TmBadge(
+                        label:
+                            '${task.completedSubtaskCount} of ${task.subtaskCount}',
+                      )
+                    : null,
+              ),
+              if (task.subtasks.isNotEmpty)
+                ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  buildDefaultDragHandles: true,
+                  itemCount: task.subtasks.length,
+                  onReorder: (oldIdx, newIdx) {
+                    final list = List<Subtask>.from(task.subtasks);
+                    if (newIdx > oldIdx) newIdx -= 1;
+                    final item = list.removeAt(oldIdx);
+                    list.insert(newIdx, item);
+                    repo.reorderSubtasks(list.map((s) => s.id).toList());
+                  },
+                  itemBuilder: (ctx, i) {
+                    final st = task.subtasks[i];
+                    return ListTile(
+                      key: ValueKey(st.id),
+                      contentPadding: EdgeInsets.zero,
+                      leading: Checkbox(
+                        value: st.isCompleted,
+                        onChanged: (v) => repo.toggleSubtask(
+                          st.id,
+                          completed: v ?? false,
+                        ),
+                      ),
+                      title: Text(
+                        st.title,
+                        style: tt.bodyMedium?.copyWith(
+                          decoration: st.isCompleted
+                              ? TextDecoration.lineThrough
+                              : null,
+                          color: st.isCompleted ? tm.mutedFg : tm.foreground,
+                        ),
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Delete subtask',
+                        icon: Icon(Icons.close_rounded,
+                            size: 18, color: tm.mutedFg),
+                        onPressed: () => repo.deleteSubtask(st.id),
+                      ),
+                    );
+                  },
+                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _subtaskController,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                        hintText: 'Add subtask',
+                      ),
+                      onSubmitted: (val) async {
+                        if (val.trim().isNotEmpty) {
+                          await repo.addSubtask(task.id, val.trim());
+                          _subtaskController.clear();
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: AppTokens.s2),
+                  IconButton(
+                    tooltip: 'Add subtask',
+                    icon: Icon(Icons.add_rounded, color: cs.primary),
+                    onPressed: () async {
+                      final val = _subtaskController.text.trim();
+                      if (val.isNotEmpty) {
+                        await repo.addSubtask(task.id, val);
+                        _subtaskController.clear();
+                      }
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppTokens.s6),
+
+              // 6. Created footer
+              Center(
+                child: Text(
+                  'Created ${_formatDate(task.createdAt)}',
+                  style: tt.bodySmall?.copyWith(
+                    color: tm.mutedFg,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppTokens.s4),
+            ],
           );
         },
       ),
     );
   }
-
-  void _showTaskMenu(BuildContext context, TaskEntity task) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(AppConstants.space4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.archive_outlined),
-              title: const Text('Archive task'),
-              onTap: () {
-                Navigator.pop(ctx);
-                ref.read(taskActionsProvider.notifier).archiveTask(task.id);
-                context.pop();
-              },
-            ),
-            ListTile(
-              leading: Icon(Icons.delete_outline_rounded,
-                  color: Theme.of(context).colorScheme.error),
-              title: Text('Delete task',
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.error)),
-              onTap: () {
-                Navigator.pop(ctx);
-                _confirmDelete(task);
-              },
-            ),
-            SizedBox(height: MediaQuery.of(context).padding.bottom),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _confirmDelete(TaskEntity task) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete task?'),
-        content: Text('"${task.title}" will be permanently deleted.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && mounted) {
-      await ref.read(taskActionsProvider.notifier).permanentlyDeleteTask(task.id);
-      if (mounted) context.pop();
-    }
-  }
-
-  Color _parseColor(String hex) {
-    final clean = hex.replaceFirst('#', '');
-    return Color(int.parse('FF$clean', radix: 16));
-  }
-
-  IconData _parseIcon(String name) => switch (name) {
-        'work' => Icons.work_outline_rounded,
-        'home' => Icons.home_outlined,
-        'star' => Icons.star_outline_rounded,
-        'shopping' => Icons.shopping_bag_outlined,
-        'fitness' => Icons.fitness_center_rounded,
-        _ => Icons.folder_outlined,
-      };
 }
 
-class _PropertyTile extends StatelessWidget {
-  const _PropertyTile({
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.valueText,
-    required this.valueColor,
-    required this.isAccent,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final String valueText;
-  final Color valueColor;
-  final bool isAccent;
-  final VoidCallback onTap;
+class _Dot extends StatelessWidget {
+  const _Dot({required this.color});
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppConstants.space4,
-          vertical: AppConstants.space3,
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: iconColor.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 18, color: iconColor),
-            ),
-            const SizedBox(width: AppConstants.space3),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
-            ),
-            const Spacer(),
-            Text(
-              valueText,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: isAccent ? FontWeight.w700 : FontWeight.w500,
-                    color: valueColor,
-                  ),
-            ),
-            const SizedBox(width: AppConstants.space1),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 20,
-              color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-            ),
-          ],
-        ),
-      ),
+    return Container(
+      width: 10,
+      height: 10,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
     );
   }
 }
