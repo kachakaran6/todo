@@ -112,6 +112,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
       await ref
           .read(taskRepositoryProvider)
           .updateTask(id: task.id, dueDate: picked);
+      ref.invalidate(singleTaskProvider(widget.taskId));
     }
   }
 
@@ -165,6 +166,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
             projectId: picked == '__inbox__' ? null : picked,
             clearProject: picked == '__inbox__',
           );
+      ref.invalidate(singleTaskProvider(widget.taskId));
     }
   }
 
@@ -492,14 +494,15 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                           TmSegmented<int>(
                             scrollable: false,
                             selected: priorityIndex,
-                            onChanged: (idx) {
+                            onChanged: (idx) async {
                               final p = switch (idx) {
                                 1 => TaskPriority.low,
                                 2 => TaskPriority.medium,
                                 3 => TaskPriority.high,
                                 _ => TaskPriority.none,
                               };
-                              repo.updateTask(id: task.id, priority: p);
+                              await repo.updateTask(id: task.id, priority: p);
+                              ref.invalidate(singleTaskProvider(widget.taskId));
                             },
                             items: const [
                               TmSegmentItem(value: 0, label: 'None'),
