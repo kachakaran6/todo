@@ -1,0 +1,7 @@
+# Architecture & Product Decisions
+
+1. **Zero new third-party dependencies**: Kept `pubspec.yaml` minimal (bundled `Inter` TTFs locally in `assets/fonts/` instead of adding packages; no analytics, ads, accounts, or sync protocols added).
+2. **Legacy accent migration**: Stored new `AppAccent` under `accent_v2` string key in `SharedPreferences` and migrated legacy `accent_theme` integer indices (`blue/skyBlue/indigo -> skyblue`, `black/monochrome -> monochrome`, `orange/amber/yellow/emerald -> yellow`, `pink/coral -> pink`, `violet -> violet`), defaulting new installs to Light theme + Pink (`#CA2148`).
+3. **Drift v4 migration**: Added `urgent_override`, `important_override`, `focus_sessions`, `remind_at`, the `focus_sessions` table, and 3 composite indexes (`idx_tasks_status_due`, `idx_tasks_project_status_order`, `idx_tasks_status_completed`) via `onUpgrade` without dropping or resetting user data.
+4. **End-time Focus timer**: `FocusController` persists `endsAtEpochMs` (or `startedAtEpochMs` for Stopwatch) in `SharedPreferences` and recomputes remaining seconds in an isolated `ValueNotifier<int>` + `RepaintBoundary` so the timer never drifts across pauses/app restarts and never rebuilds the full screen per second.
+5. **Android foreground Focus service & exact alarm reminders**: Left `NotificationService` as a clean offline-safe interface without adding `flutter_local_notifications` / `just_audio` packages unprompted, keeping APK size minimal until native audio assets and notification permissions are signed off.

@@ -4,22 +4,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../data/local/database.dart';
 import '../../../features/tasks/application/tasks_provider.dart';
 
-/// Handles manual data export and import for backup/portability (PRD Section 7.3).
+/// Handles versioned JSON backup/restore and CSV export.
 class DataTransferService {
   DataTransferService(this._db);
 
   final AppDatabase _db;
 
-  /// Export all user data to a formatted JSON string.
+  /// Export all user data to a versioned JSON string (v2).
   Future<String> exportToJson() async {
     final tasks = await _db.select(_db.tasks).get();
+    final subtasks = await _db.select(_db.subtasks).get();
     final projects = await _db.select(_db.projects).get();
     final tags = await _db.select(_db.tags).get();
     final smartLists = await _db.select(_db.smartLists).get();
     final customFields = await _db.select(_db.customFieldDefinitions).get();
+    final sessions = await _db.select(_db.focusSessions).get();
 
     final Map<String, dynamic> exportData = {
-      'version': 1,
+      'version': 2,
       'exportedAt': DateTime.now().toIso8601String(),
       'projects': projects
           .map((p) => {
@@ -51,6 +53,30 @@ class DataTransferService {
                 'projectId': t.projectId,
                 'recurrenceRule': t.recurrenceRule,
                 'sortOrder': t.sortOrder,
+                'urgentOverride': t.urgentOverride,
+                'importantOverride': t.importantOverride,
+                'focusSessions': t.focusSessions,
+                'remindAt': t.remindAt?.toIso8601String(),
+              })
+          .toList(),
+      'subtasks': subtasks
+          .map((s) => {
+                'id': s.id,
+                'taskId': s.taskId,
+                'title': s.title,
+                'isCompleted': s.isCompleted,
+                'sortOrder': s.sortOrder,
+              })
+          .toList(),
+      'focusSessions': sessions
+          .map((s) => {
+                'id': s.id,
+                'taskId': s.taskId,
+                'kind': s.kind,
+                'startedAt': s.startedAt.toIso8601String(),
+                'endedAt': s.endedAt.toIso8601String(),
+                'plannedSeconds': s.plannedSeconds,
+                'completed': s.completed,
               })
           .toList(),
       'smartLists': smartLists
@@ -74,60 +100,117 @@ class DataTransferService {
     return const JsonEncoder.withIndent('  ').convert(exportData);
   }
 
-  /// Import user data from a JSON string with merge/overwrite options.
+  /// Import user data from a validated JSON backup string.
   Future<int> importFromJson(String rawJson, {bool overwrite = false}) async {
-    final Map<String, dynamic> data = jsonDecode(rawJson);
+    final decoded = jsonDecode(rawJson);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Backup root must be a JSON object.');
+    }
+    final version = decoded['version'];
+    if (version is! int || version < 1 || version > 2) {
+      throw const FormatException('Unsupported backup version.');
+    }
+    if (decoded['tasks'] is! List) {
+      throw const FormatException('Backup missing tasks list.');
+    }
+
     int importedCount = 0;
 
     await _db.transaction(() async {
       if (overwrite) {
+        await _db.delete(_db.focusSessions).go();
+        await _db.delete(_db.subtasks).go();
         await _db.delete(_db.tasks).go();
         await _db.delete(_db.projects).go();
         await _db.delete(_db.tags).go();
       }
 
-      final List projects = data['projects'] ?? [];
+      final List projects = (decoded['projects'] as List?) ?? const [];
       for (final item in projects) {
+        if (item is! Map<String, dynamic>) continue;
         await _db.into(_db.projects).insertOnConflictUpdate(
               ProjectsCompanion.insert(
-                id: item['id'],
-                name: item['name'],
-                colorHex: item['colorHex'] ?? '#4F46E5',
-                icon: item['icon'] ?? 'list',
+                id: item['id'] as String,
+                name: item['name'] as String,
+                colorHex: Value((item['colorHex'] as String?) ?? '#CA2148'),
+                icon: Value((item['icon'] as String?) ?? 'list'),
+                sortOrder: Value((item['sortOrder'] as int?) ?? 0),
+                isArchived: Value((item['isArchived'] as bool?) ?? false),
               ),
             );
       }
 
-      final List tags = data['tags'] ?? [];
+      final List tags = (decoded['tags'] as List?) ?? const [];
       for (final item in tags) {
+        if (item is! Map<String, dynamic>) continue;
         await _db.into(_db.tags).insertOnConflictUpdate(
               TagsCompanion.insert(
-                id: item['id'],
-                name: item['name'],
-                colorHex: item['colorHex'] ?? '#6B7280',
+                id: item['id'] as String,
+                name: item['name'] as String,
+                colorHex: Value((item['colorHex'] as String?) ?? '#5F554E'),
               ),
             );
       }
 
-      final List tasks = data['tasks'] ?? [];
+      final List tasks = decoded['tasks'] as List;
       for (final item in tasks) {
+        if (item is! Map<String, dynamic>) continue;
         await _db.into(_db.tasks).insertOnConflictUpdate(
               TasksCompanion.insert(
-                id: item['id'],
-                title: item['title'],
-                notes: Value(item['notes']),
-                isCompleted: Value(item['isCompleted'] ?? false),
-                completedAt: Value(
-                    item['completedAt'] != null ? DateTime.parse(item['completedAt']) : null),
-                dueDate: Value(
-                    item['dueDate'] != null ? DateTime.parse(item['dueDate']) : null),
-                dueTime: Value(item['dueTime']),
-                priority: Value(item['priority'] ?? 0),
-                projectId: Value(item['projectId']),
-                recurrenceRule: Value(item['recurrenceRule']),
+                id: item['id'] as String,
+                title: item['title'] as String,
+                notes: Value(item['notes'] as String?),
+                isCompleted: Value((item['isCompleted'] as bool?) ?? false),
+                completedAt: Value(item['completedAt'] != null
+                    ? DateTime.parse(item['completedAt'] as String)
+                    : null),
+                dueDate: Value(item['dueDate'] != null
+                    ? DateTime.parse(item['dueDate'] as String)
+                    : null),
+                dueTime: Value(item['dueTime'] as String?),
+                priority: Value((item['priority'] as int?) ?? 0),
+                projectId: Value(item['projectId'] as String?),
+                recurrenceRule: Value(item['recurrenceRule'] as String?),
+                sortOrder: Value((item['sortOrder'] as int?) ?? 0),
+                urgentOverride: Value(item['urgentOverride'] as bool?),
+                importantOverride: Value(item['importantOverride'] as bool?),
+                focusSessions: Value((item['focusSessions'] as int?) ?? 0),
+                remindAt: Value(item['remindAt'] != null
+                    ? DateTime.parse(item['remindAt'] as String)
+                    : null),
               ),
             );
         importedCount++;
+      }
+
+      final List subtasks = (decoded['subtasks'] as List?) ?? const [];
+      for (final item in subtasks) {
+        if (item is! Map<String, dynamic>) continue;
+        await _db.into(_db.subtasks).insertOnConflictUpdate(
+              SubtasksCompanion.insert(
+                id: item['id'] as String,
+                taskId: item['taskId'] as String,
+                title: item['title'] as String,
+                isCompleted: Value((item['isCompleted'] as bool?) ?? false),
+                sortOrder: Value((item['sortOrder'] as int?) ?? 0),
+              ),
+            );
+      }
+
+      final List sessions = (decoded['focusSessions'] as List?) ?? const [];
+      for (final item in sessions) {
+        if (item is! Map<String, dynamic>) continue;
+        await _db.into(_db.focusSessions).insertOnConflictUpdate(
+              FocusSessionsCompanion.insert(
+                id: item['id'] as String,
+                taskId: Value(item['taskId'] as String?),
+                kind: item['kind'] as String,
+                startedAt: DateTime.parse(item['startedAt'] as String),
+                endedAt: DateTime.parse(item['endedAt'] as String),
+                plannedSeconds: item['plannedSeconds'] as int,
+                completed: Value((item['completed'] as bool?) ?? true),
+              ),
+            );
       }
     });
 

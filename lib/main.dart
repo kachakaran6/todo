@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,16 @@ import 'features/settings/application/preferences_provider.dart';
 Future<void> main() async {
   // Ensure Flutter bindings are ready before async work
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Crash-safe local error handlers (no external telemetry)
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    debugPrint('FlutterError: ${details.exceptionAsString()}');
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    debugPrint('PlatformError: $error');
+    return true;
+  };
 
   // Load SharedPreferences synchronously before the first frame
   // so theme/accent are available immediately without a flash.

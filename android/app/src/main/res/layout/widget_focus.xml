@@ -10,8 +10,8 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="FOCUS TASK"
-        android:textColor="#3A5CCC"
+        android:text="Focus task"
+        android:textColor="#F26989"
         android:textSize="11sp"
         android:textStyle="bold" />
 
@@ -35,7 +35,7 @@
         android:gravity="center"
         android:paddingVertical="4dp"
         android:text="Open TaskMitra"
-        android:textColor="#708CFB"
+        android:textColor="#F26989"
         android:textSize="11sp"
         android:textStyle="bold" />
 </LinearLayout>
