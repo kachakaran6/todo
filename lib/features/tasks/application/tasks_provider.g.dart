@@ -690,7 +690,7 @@ class _TaskSearchResultsProviderElement
   String get query => (origin as TaskSearchResultsProvider).query;
 }
 
-String _$taskActionsHash() => r'5a91abb711e40d6f9ac9064ee13f29ba8a2a029a';
+String _$taskActionsHash() => r'497f279b1bf7b2450710e1d6bd90abc2e3848759';
 
 /// Exposes task mutation actions from the UI layer.
 ///

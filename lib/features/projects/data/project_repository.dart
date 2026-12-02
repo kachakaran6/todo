@@ -2,7 +2,6 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../data/local/database.dart';
-import '../../../data/local/tables.dart';
 import '../domain/project_entity.dart';
 
 const _uuid = Uuid();

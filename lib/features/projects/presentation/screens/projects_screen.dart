@@ -101,10 +101,10 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                                 ),
                               ),
                               child: isSelected
-                                  ? const Icon(
+                                  ? Icon(
                                       Icons.check_rounded,
                                       size: 18,
-                                      color: Colors.white,
+                                      color: context.cs.onPrimary,
                                     )
                                   : null,
                             ),

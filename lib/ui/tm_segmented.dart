@@ -37,6 +37,9 @@ class TmSegmented<T> extends StatelessWidget {
     final cs = context.cs;
     final tt = context.tt;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final useScrollable = scrollable ||
+        MediaQuery.textScalerOf(context).scale(1.0) > 1.3 ||
+        MediaQuery.sizeOf(context).width < 360;
 
     Widget buildItem(TmSegmentItem<T> item) {
       final isSelected = item.value == selected;
@@ -46,7 +49,7 @@ class TmSegmented<T> extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: AppTokens.minTouch),
           child: Center(
-            widthFactor: scrollable ? 1 : null,
+            widthFactor: useScrollable ? 1 : null,
             child: AnimatedContainer(
               duration: reduceMotion ? Duration.zero : AppTokens.fast,
               curve: AppTokens.ease,
@@ -81,8 +84,8 @@ class TmSegmented<T> extends StatelessWidget {
                     child: Text(
                       item.label,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       softWrap: false,
+                      overflow: TextOverflow.ellipsis,
                       style: tt.labelLarge?.copyWith(
                         color: isSelected ? cs.primary : tm.mutedFg,
                       ),
@@ -119,7 +122,7 @@ class TmSegmented<T> extends StatelessWidget {
       );
     }
 
-    final container = Container(
+    return Container(
       padding: const EdgeInsets.all(AppTokens.s1),
       decoration: BoxDecoration(
         color: tm.secondary,
@@ -146,7 +149,5 @@ class TmSegmented<T> extends StatelessWidget {
               ],
             ),
     );
-
-    return container;
   }
 }

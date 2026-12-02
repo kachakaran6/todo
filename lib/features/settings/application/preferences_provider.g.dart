@@ -27,7 +27,7 @@ final preferencesRepositoryProvider = Provider<PreferencesRepository>.internal(
 // ignore: unused_element
 typedef PreferencesRepositoryRef = ProviderRef<PreferencesRepository>;
 String _$preferencesNotifierHash() =>
-    r'01c0ed7571e8a6aa364aa8e0bc62dd0dff374720';
+    r'ae3913044044efcb9f24539925d819de59b1de36';
 
 /// The primary user preferences notifier.
 /// Loaded synchronously from SharedPreferences (already initialized).

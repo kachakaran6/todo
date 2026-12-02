@@ -137,7 +137,6 @@ class _MatrixScreenState extends ConsumerState<MatrixScreen> {
   @override
   Widget build(BuildContext context) {
     final tm = context.tm;
-    final tt = context.tt;
     final tasksAsync = ref.watch(allActiveTasksProvider);
     final density = ref.watch(
       preferencesNotifierProvider.select((p) => p.taskDensity),

@@ -184,7 +184,7 @@ ThemeData buildTheme({required bool dark, required AppAccent accent}) {
     textTheme: text,
     dividerColor: p.border,
     dividerTheme: DividerThemeData(color: p.border, thickness: 1, space: 1),
-    splashFactory: InkSparkle.splashFactory,
+    splashFactory: InkRipple.splashFactory,
     extensions: [
       TmColors(
         background: p.background,

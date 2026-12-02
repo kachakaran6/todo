@@ -1,7 +1,6 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../data/local/database.dart';
 import '../data/project_repository.dart';
 import '../domain/project_entity.dart';
 import '../../tasks/application/tasks_provider.dart';

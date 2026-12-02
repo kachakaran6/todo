@@ -20,6 +20,7 @@ TaskEntity _createTask({
       dueDate: dueDate,
       priority: priority,
       sortOrder: 0,
+      focusSessions: 0,
       isArchived: false,
       isDeleted: false,
       createdAt: now,
