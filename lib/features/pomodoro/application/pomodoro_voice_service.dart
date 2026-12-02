@@ -5,7 +5,8 @@ enum VoicePersona {
   calm('Calm Instructor', 0.45, 0.9),
   energetic('Energetic Coach', 0.55, 1.25),
   professional('Professional Assistant', 0.50, 1.0),
-  gentle('Gentle Guide', 0.42, 0.85);
+  gentle('Gentle Guide', 0.42, 0.85),
+  deepMale('Deep Male Coach', 0.46, 0.72);
 
   final String label;
   final double speechRate;
