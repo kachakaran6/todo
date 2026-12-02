@@ -117,7 +117,9 @@ final router = GoRouter(
             GoRoute(
               path: '/pomodoro',
               name: 'pomodoro',
-              builder: (context, state) => const PomodoroScreen(),
+              builder: (context, state) => PomodoroScreen(
+                initialTaskId: state.uri.queryParameters['taskId'],
+              ),
             ),
           ],
         ),

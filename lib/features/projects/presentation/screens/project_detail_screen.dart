@@ -1,162 +1,168 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 
-import 'package:orbit_todo/core/constants/app_constants.dart';
-import 'package:orbit_todo/core/widgets/empty_state.dart';
-import 'package:orbit_todo/features/projects/application/projects_provider.dart';
-import 'package:orbit_todo/features/tasks/application/tasks_provider.dart';
-import 'package:orbit_todo/features/tasks/domain/task_entity.dart';
-import 'package:orbit_todo/features/tasks/presentation/widgets/task_tile.dart';
-import 'package:orbit_todo/features/tasks/presentation/widgets/task_quick_add.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../ui/ui.dart';
+import '../../../settings/application/preferences_provider.dart';
+import '../../../tasks/application/tasks_provider.dart';
+import '../../../tasks/domain/task_priority.dart';
+import '../../../tasks/presentation/widgets/task_quick_add.dart';
+import '../../application/projects_provider.dart';
 
-/// Project detail screen — shows all tasks in a project.
-class ProjectDetailScreen extends ConsumerWidget {
+class ProjectDetailScreen extends ConsumerStatefulWidget {
   const ProjectDetailScreen({super.key, required this.projectId});
+
   final String projectId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final projectAsync = ref.watch(
-      projectsProvider.select(
-        (async) => async.whenData(
-          (projects) => projects.where((p) => p.id == projectId).firstOrNull,
-        ),
-      ),
+  ConsumerState<ProjectDetailScreen> createState() =>
+      _ProjectDetailScreenState();
+}
+
+class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
+  int _filter = 0; // 0 = Open, 1 = Done
+
+  @override
+  Widget build(BuildContext context) {
+    final tm = context.tm;
+    final density = ref.watch(
+      preferencesNotifierProvider.select((p) => p.taskDensity),
     );
-    final tasksAsync = ref.watch(projectTasksProvider(projectId));
+    final projectsAsync = ref.watch(projectsProvider);
+    final tasksAsync = ref.watch(projectTasksProvider(widget.projectId));
+
+    final project = projectsAsync.valueOrNull?.cast<dynamic>().firstWhere(
+          (p) => p.id == widget.projectId,
+          orElse: () => null,
+        );
 
     return Scaffold(
-      body: projectAsync.when(
-        data: (project) {
-          if (project == null) {
-            return Scaffold(
-              appBar: AppBar(title: const Text('Project')),
-              body: const Center(child: Text('Project not found')),
-            );
-          }
+      appBar: AppBar(
+        title: Row(
+          children: [
+            if (project != null) ...[
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: project.color as Color,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: AppTokens.s2),
+            ],
+            Expanded(
+              child: Text(
+                (project?.name as String?) ?? 'Project',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Add task',
+            icon: const Icon(Icons.add_rounded),
+            onPressed: () =>
+                showQuickAdd(context, initialProjectId: widget.projectId),
+          ),
+        ],
+      ),
+      body: tasksAsync.when(
+        loading: () => const TmSkeletonList(),
+        error: (_, _) => TmErrorState(
+          message: 'Couldn\'t load tasks. Try again.',
+          onRetry: () =>
+              ref.invalidate(projectTasksProvider(widget.projectId)),
+        ),
+        data: (tasks) {
+          final openCount = tasks.where((t) => !t.isCompleted).length;
+          final doneCount = tasks.where((t) => t.isCompleted).length;
+          final visible = tasks
+              .where((t) => _filter == 0 ? !t.isCompleted : t.isCompleted)
+              .toList();
 
-          return CustomScrollView(
-            slivers: [
-              // Colored app bar
-              SliverAppBar(
-                expandedHeight: 120,
-                pinned: true,
-                backgroundColor: project.color.withOpacity(0.1),
-                foregroundColor: Theme.of(context).colorScheme.onSurface,
-                leading: IconButton(
-                  icon: const Icon(Icons.arrow_back_ios_new_rounded),
-                  onPressed: () => context.pop(),
-                ),
-                flexibleSpace: FlexibleSpaceBar(
-                  title: Text(
-                    project.name,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                  titlePadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                ),
-                actions: [
-                  IconButton(
-                    icon: const Icon(Icons.more_vert_rounded),
-                    onPressed: () => _showMenu(context, ref),
-                  ),
+          return ListView(
+            padding: const EdgeInsets.all(AppTokens.s4),
+            children: [
+              TmSegmented<int>(
+                scrollable: false,
+                selected: _filter,
+                onChanged: (v) => setState(() => _filter = v),
+                items: [
+                  TmSegmentItem(value: 0, label: 'Open', count: openCount),
+                  TmSegmentItem(value: 1, label: 'Done', count: doneCount),
                 ],
               ),
-
-              // Task list
-              tasksAsync.when(
-                data: (tasks) {
-                  if (tasks.isEmpty) {
-                    return SliverFillRemaining(
-                      child: ProjectEmptyState(
-                        onAdd: () => showQuickAdd(context),
-                      ),
-                    );
-                  }
-
-                  return SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (ctx, i) {
-                        final task = tasks[i];
-                        return TaskTile(
-                          key: ValueKey(task.id),
-                          task: task,
-                          onComplete: () => ref
-                              .read(taskActionsProvider.notifier)
-                              .toggleCompleted(task.id, completed: !task.isCompleted),
-                          onArchive: () => ref
-                              .read(taskActionsProvider.notifier)
-                              .archiveTask(task.id),
-                          onTap: () => context.push('/task/${task.id}'),
-                        )
-                            .animate()
-                            .fadeIn(delay: Duration(milliseconds: i * 30), duration: 200.ms);
-                      },
-                      childCount: tasks.length,
-                    ),
-                  );
-                },
-                loading: () => const SliverFillRemaining(
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-                error: (err, _) => SliverFillRemaining(
-                  child: Center(child: Text('Error: $err')),
-                ),
-              ),
-
-              const SliverToBoxAdapter(child: SizedBox(height: 100)),
+              const SizedBox(height: AppTokens.s4),
+              if (visible.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppTokens.s8),
+                  child: TmEmptyState(
+                    icon: Icons.checklist_rounded,
+                    title: _filter == 0
+                        ? 'Nothing here yet'
+                        : 'No completed tasks',
+                    subtitle: _filter == 0
+                        ? 'Add the first task for this project.'
+                        : null,
+                    actionLabel: _filter == 0 ? 'Add task' : null,
+                    onAction: _filter == 0
+                        ? () => showQuickAdd(
+                              context,
+                              initialProjectId: widget.projectId,
+                            )
+                        : null,
+                  ),
+                )
+              else
+                for (var i = 0; i < visible.length; i++) ...[
+                  TmTaskRow(
+                    key: ValueKey(visible[i].id),
+                    title: visible[i].title,
+                    isCompleted: visible[i].isCompleted,
+                    density: density,
+                    priorityLabel: visible[i].priority == TaskPriority.none
+                        ? null
+                        : visible[i].priority.label,
+                    priorityColor: switch (visible[i].priority) {
+                      TaskPriority.urgent ||
+                      TaskPriority.high =>
+                        tm.destructive,
+                      TaskPriority.medium => tm.warning,
+                      TaskPriority.low => tm.info,
+                      TaskPriority.none => null,
+                    },
+                    onToggle: () async {
+                      final repo = ref.read(taskRepositoryProvider);
+                      final next = !visible[i].isCompleted;
+                      await repo.toggleTaskCompleted(
+                        visible[i].id,
+                        completed: next,
+                      );
+                      if (context.mounted) {
+                        showTmSnack(
+                          context,
+                          next ? 'Done' : 'Reopened',
+                          actionLabel: 'Undo',
+                          onAction: () => repo.toggleTaskCompleted(
+                            visible[i].id,
+                            completed: !next,
+                          ),
+                        );
+                      }
+                    },
+                    onTap: () => context.push('/task/${visible[i].id}'),
+                  ),
+                  if (i < visible.length - 1)
+                    const SizedBox(height: AppTokens.s2),
+                ],
             ],
           );
         },
-        loading: () => Scaffold(
-          appBar: AppBar(),
-          body: const Center(child: CircularProgressIndicator()),
-        ),
-        error: (err, _) => Scaffold(
-          appBar: AppBar(),
-          body: Center(child: Text('Error: $err')),
-        ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showQuickAdd(context),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add task'),
-        heroTag: 'project_detail_fab',
-      ),
-    );
-  }
-
-  void _showMenu(BuildContext context, WidgetRef ref) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(AppConstants.space4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('Edit project'),
-              onTap: () => Navigator.pop(ctx),
-            ),
-            ListTile(
-              leading: Icon(Icons.archive_outlined,
-                  color: Theme.of(context).colorScheme.error),
-              title: Text('Archive project',
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.error)),
-              onTap: () {
-                Navigator.pop(ctx);
-                ref.read(projectActionsProvider.notifier).archiveProject(projectId);
-                context.pop();
-              },
-            ),
-            SizedBox(height: MediaQuery.of(context).padding.bottom),
-          ],
-        ),
       ),
     );
   }

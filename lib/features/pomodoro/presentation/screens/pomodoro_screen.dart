@@ -1,451 +1,415 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:orbit_todo/core/constants/app_constants.dart';
-import 'package:orbit_todo/features/pomodoro/application/pomodoro_voice_provider.dart';
-import 'package:orbit_todo/features/pomodoro/application/pomodoro_voice_service.dart';
-import 'package:orbit_todo/features/pomodoro/presentation/widgets/pomodoro_voice_settings_sheet.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../ui/ui.dart';
+import '../../../tasks/application/tasks_provider.dart';
+import '../../application/focus_controller.dart';
+import '../../application/pomodoro_voice_provider.dart';
+import '../widgets/pomodoro_voice_settings_sheet.dart';
 
-/// Pomodoro Focus Timer with Voice Guidance and Ambient White Noise.
 class PomodoroScreen extends ConsumerStatefulWidget {
-  const PomodoroScreen({super.key});
+  const PomodoroScreen({super.key, this.initialTaskId});
+
+  final String? initialTaskId;
 
   @override
   ConsumerState<PomodoroScreen> createState() => _PomodoroScreenState();
 }
 
 class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
-  int _selectedModeIndex = 0; // 0=Pomodoro (25m), 1=Short Break (5m), 2=Long Break (15m), 3=Stopwatch
-  late int _remainingSeconds;
-  late int _totalDurationSeconds;
-  bool _isRunning = false;
-  Timer? _timer;
-  String _selectedSound = 'None';
-
-  final List<Map<String, dynamic>> _modes = [
-    {'name': 'Pomodoro', 'seconds': 25 * 60},
-    {'name': 'Short Break', 'seconds': 5 * 60},
-    {'name': 'Long Break', 'seconds': 15 * 60},
-    {'name': 'Stopwatch', 'seconds': 0},
-  ];
-
-  final List<Map<String, dynamic>> _sounds = [
-    {'name': 'None', 'icon': Icons.music_off_rounded},
-    {'name': 'Clock', 'icon': Icons.access_time_rounded},
-    {'name': 'Boiling', 'icon': Icons.soup_kitchen_rounded},
-    {'name': 'Wooden fish', 'icon': Icons.set_meal_rounded},
-    {'name': 'Rain', 'icon': Icons.water_drop_rounded},
-    {'name': 'Cafe', 'icon': Icons.local_cafe_rounded},
-    {'name': 'Morning', 'icon': Icons.wb_sunny_rounded},
-    {'name': 'Summer', 'icon': Icons.nature_people_rounded},
-    {'name': 'Forest', 'icon': Icons.park_rounded},
-    {'name': 'Stream', 'icon': Icons.waves_rounded},
-    {'name': 'Wave', 'icon': Icons.sailing_rounded},
-    {'name': 'Desert', 'icon': Icons.landscape_rounded},
-    {'name': 'Street', 'icon': Icons.location_city_rounded},
-  ];
+  static const _sounds = ['None', 'Clock', 'Rain', 'Cafe', 'Forest'];
 
   @override
   void initState() {
     super.initState();
-    _resetTimer();
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  void _resetTimer() {
-    _timer?.cancel();
-    setState(() {
-      _isRunning = false;
-      _totalDurationSeconds = _modes[_selectedModeIndex]['seconds'] as int;
-      _remainingSeconds = _totalDurationSeconds;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final controller = ref.read(focusControllerProvider.notifier);
+      controller.onFinished = _handleFinish;
+      if (widget.initialTaskId != null && widget.initialTaskId!.isNotEmpty) {
+        controller.setTaskId(widget.initialTaskId);
+      }
     });
   }
 
-  void _speakEvent(String type) {
-    final voiceState = ref.read(pomodoroVoiceSettingsProvider);
-    if (!voiceState.voiceEnabled) return;
-
-    final modeName = _modes[_selectedModeIndex]['name'] as String;
-    String text = '';
-
-    switch (type) {
-      case 'start':
-        if (voiceState.announceStart) {
-          text = '$modeName started. Stay focused!';
-        }
-        break;
-      case 'pause':
-        text = 'Timer paused.';
-        break;
-      case 'halfway':
-        if (voiceState.announceHalfway) {
-          text = 'Halfway done! Keep up the great work.';
-        }
-        break;
-      case 'one_min':
-        if (voiceState.announceOneMinWarning) {
-          text = 'One minute remaining.';
-        }
-        break;
-      case 'complete':
-        if (voiceState.announceCompletion) {
-          text = '$modeName completed. Great job!';
-        }
-        break;
-    }
-
-    if (text.isNotEmpty) {
-      PomodoroVoiceService().speak(
-        text,
-        volume: voiceState.volume,
-        rate: voiceState.rate,
-        pitch: voiceState.pitch,
-      );
-    }
+  void _handleFinish() {
+    if (!mounted) return;
+    HapticFeedback.mediumImpact();
+    showTmSnack(
+      context,
+      'Focus complete. Take a 5 minute break.',
+      actionLabel: 'Start break',
+      onAction: () {
+        final c = ref.read(focusControllerProvider.notifier);
+        c.skip();
+        c.startOrResume();
+      },
+    );
   }
 
-  void _toggleTimer() {
-    if (_isRunning) {
-      _timer?.cancel();
-      setState(() => _isRunning = false);
-      _speakEvent('pause');
-    } else {
-      setState(() => _isRunning = true);
-      _speakEvent('start');
-      _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-        if (_selectedModeIndex == 3) {
-          // Stopwatch mode counts up
-          setState(() => _remainingSeconds++);
-        } else {
-          // Countdown modes
-          if (_remainingSeconds > 0) {
-            setState(() => _remainingSeconds--);
-            final halfwaySeconds = _totalDurationSeconds ~/ 2;
-            if (_totalDurationSeconds > 60 && _remainingSeconds == halfwaySeconds) {
-              _speakEvent('halfway');
-            } else if (_remainingSeconds == 60) {
-              _speakEvent('one_min');
-            }
-          } else {
-            _timer?.cancel();
-            setState(() => _isRunning = false);
-            _speakEvent('complete');
-            _showCompletionDialog();
-          }
-        }
-      });
-    }
+  String _formatClock(int totalSeconds) {
+    final m = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final s = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
   }
 
-  void _showCompletionDialog() {
-    showDialog(
+  String _formatTotal(int sessions, int minutes) {
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    final dur = h > 0 ? '${h}h ${m}m' : '${m}m';
+    final label = sessions == 1 ? 'session' : 'sessions';
+    return '$sessions $label · $dur';
+  }
+
+  void _pickTask(String? currentTaskId) {
+    final tasks = ref.read(allActiveTasksProvider).valueOrNull ?? const [];
+    final openTasks = tasks.where((t) => !t.isCompleted).toList();
+    final tm = context.tm;
+    final cs = context.cs;
+    final tt = context.tt;
+    final controller = ref.read(focusControllerProvider.notifier);
+
+    showTmSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('🎉 Session Complete!'),
-        content: const Text('Great focus! Take a break or start another round.'),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              _resetTimer();
-            },
-            child: const Text('OK'),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppTokens.s4),
+                child: Text('Focus task', style: tt.headlineMedium),
+              ),
+              const SizedBox(height: AppTokens.s2),
+              TmListRow(
+                title: 'No task',
+                trailing: currentTaskId == null
+                    ? Icon(Icons.check_rounded, color: cs.primary)
+                    : null,
+                onTap: () {
+                  controller.setTaskId(null);
+                  Navigator.of(ctx).pop();
+                },
+              ),
+              for (final t in openTasks.take(20))
+                TmListRow(
+                  title: t.title,
+                  subtitle: t.projectName,
+                  trailing: currentTaskId == t.id
+                      ? Icon(Icons.check_rounded, color: cs.primary)
+                      : null,
+                  onTap: () {
+                    controller.setTaskId(t.id);
+                    Navigator.of(ctx).pop();
+                  },
+                ),
+              if (openTasks.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(AppTokens.s4),
+                  child: Text(
+                    'No open tasks yet.',
+                    style: tt.bodyMedium?.copyWith(color: tm.mutedFg),
+                  ),
+                ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
-  String _formatTime(int seconds) {
-    final m = (seconds ~/ 60).toString().padLeft(2, '0');
-    final s = (seconds % 60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final voiceState = ref.watch(pomodoroVoiceSettingsProvider);
+    final tm = context.tm;
+    final cs = context.cs;
+    final tt = context.tt;
 
-    final progress = _totalDurationSeconds > 0
-        ? (_remainingSeconds / _totalDurationSeconds).clamp(0.0, 1.0)
-        : 1.0;
+    final state = ref.watch(focusControllerProvider);
+    final controller = ref.read(focusControllerProvider.notifier);
+    final voiceState = ref.watch(pomodoroVoiceSettingsProvider);
+    final tasks = ref.watch(allActiveTasksProvider).valueOrNull ?? const [];
+
+    String? taskTitle;
+    if (state.taskId != null) {
+      for (final t in tasks) {
+        if (t.id == state.taskId) {
+          taskTitle = t.title;
+          break;
+        }
+      }
+    }
+
+    final isRunning = state.status == FocusStatus.running;
+    final isIdle = state.status == FocusStatus.idle;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Pomodoro Focus'),
-            Text(
-              'Deep Work, Voice Guidance & Ambient Sounds',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar.large(
+            title: const Text('Focus'),
+            actions: [
+              PopupMenuButton<String>(
+                tooltip: 'More options',
+                icon: const Icon(Icons.more_horiz_rounded),
+                onSelected: (v) {
+                  if (v == 'keep') {
+                    controller.setKeepScreenOn(!state.keepScreenOn);
+                  } else if (v == 'settings') {
+                    context.push('/settings');
+                  }
+                },
+                itemBuilder: (_) => [
+                  CheckedPopupMenuItem(
+                    value: 'keep',
+                    checked: state.keepScreenOn,
+                    child: const Text('Keep screen on'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'settings',
+                    child: Text('Settings'),
+                  ),
+                ],
               ),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Settings',
-            onPressed: () => context.push('/settings'),
+            ],
           ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppConstants.space4),
-        child: Column(
-          children: [
-            // Mode Segmented Bar
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                children: List.generate(_modes.length, (idx) {
-                  final isSelected = idx == _selectedModeIndex;
-                  return Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        setState(() => _selectedModeIndex = idx);
-                        _resetTimer();
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        decoration: BoxDecoration(
-                          color: isSelected ? colorScheme.primary : Colors.transparent,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          _modes[idx]['name'] as String,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: isSelected
-                                ? colorScheme.onPrimary
-                                : colorScheme.onSurfaceVariant,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-              ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.s4,
+              AppTokens.s2,
+              AppTokens.s4,
+              AppTokens.s6,
             ),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate([
+                TmSegmented<FocusKind>(
+                  selected: state.kind,
+                  onChanged: controller.selectKind,
+                  items: [
+                    for (final k in FocusKind.values)
+                      TmSegmentItem(value: k, label: k.label),
+                  ],
+                ),
+                const SizedBox(height: AppTokens.s6),
 
-            const SizedBox(height: AppConstants.space6),
-
-            // Circular Progress Countdown
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox(
-                  width: 240,
-                  height: 240,
-                  child: CircularProgressIndicator(
-                    value: _selectedModeIndex == 3 ? 1.0 : progress,
-                    strokeWidth: 12,
-                    backgroundColor: colorScheme.surfaceContainerHighest,
-                    valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
+                // Isolated RepaintBoundary for 60fps ring + tabular clock
+                Center(
+                  child: RepaintBoundary(
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: controller.displaySeconds,
+                      builder: (context, seconds, _) {
+                        final progress = state.kind == FocusKind.stopwatch ||
+                                state.plannedSeconds == 0
+                            ? 0.0
+                            : isIdle
+                                ? 0.0
+                                : (1 - (seconds / state.plannedSeconds))
+                                    .clamp(0.0, 1.0);
+                        return SizedBox(
+                          width: 228,
+                          height: 228,
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              SizedBox(
+                                width: 220,
+                                height: 220,
+                                child: CircularProgressIndicator(
+                                  value: progress,
+                                  strokeWidth: 8,
+                                  strokeCap: StrokeCap.round,
+                                  backgroundColor: tm.muted,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    isIdle ? tm.muted : cs.primary,
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(AppTokens.s6),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        _formatClock(seconds),
+                                        style: tt.displayLarge?.copyWith(
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: AppTokens.s1),
+                                      Text(
+                                        state.kind.label,
+                                        style: tt.bodySmall?.copyWith(
+                                          color: tm.mutedFg,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
+                const SizedBox(height: AppTokens.s4),
+
+                // Linked task chip
+                Center(
+                  child: TmChip(
+                    label: taskTitle != null
+                        ? 'Working on: $taskTitle'
+                        : 'No task',
+                    icon: Icons.task_alt_rounded,
+                    selected: taskTitle != null,
+                    onTap: () => _pickTask(state.taskId),
+                  ),
+                ),
+                const SizedBox(height: AppTokens.s4),
+
+                // Controls: Start/Pause primary + Reset + Skip
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      _formatTime(_remainingSeconds),
-                      style: theme.textTheme.displayLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -1.0,
-                        fontSize: 48,
+                    IconButton(
+                      tooltip: 'Reset',
+                      onPressed: controller.reset,
+                      icon: Icon(Icons.refresh_rounded, color: tm.mutedFg),
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        backgroundColor: tm.secondary,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _modes[_selectedModeIndex]['name'] as String,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                    const SizedBox(width: AppTokens.s3),
+                    SizedBox(
+                      width: 156,
+                      child: TmButton(
+                        height: 56,
+                        label: isRunning ? 'Pause' : 'Start',
+                        icon: isRunning
+                            ? Icons.pause_rounded
+                            : Icons.play_arrow_rounded,
+                        onPressed: () {
+                          HapticFeedback.mediumImpact();
+                          if (isRunning) {
+                            controller.pause();
+                          } else {
+                            controller.startOrResume();
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: AppTokens.s3),
+                    IconButton(
+                      tooltip: 'Skip',
+                      onPressed: controller.skip,
+                      icon: Icon(Icons.skip_next_rounded, color: tm.mutedFg),
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        backgroundColor: tm.secondary,
                       ),
                     ),
                   ],
                 ),
-              ],
-            ),
+                const SizedBox(height: AppTokens.s4),
 
-            const SizedBox(height: AppConstants.space6),
-
-            // Controls (Start / Pause / Reset)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconButton.filledTonal(
-                  icon: const Icon(Icons.refresh_rounded),
-                  iconSize: 28,
-                  onPressed: _resetTimer,
-                ),
-                const SizedBox(width: AppConstants.space4),
-                SizedBox(
-                  width: 130,
-                  height: 52,
-                  child: FilledButton.icon(
-                    onPressed: _toggleTimer,
-                    icon: Icon(_isRunning ? Icons.pause_rounded : Icons.play_arrow_rounded),
-                    label: Text(_isRunning ? 'Pause' : 'Start'),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: AppConstants.space6),
-
-            // Voice Guidance Control Panel
-            Container(
-              padding: const EdgeInsets.all(AppConstants.space3),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: voiceState.voiceEnabled
-                      ? colorScheme.primary.withValues(alpha: 0.4)
-                      : Colors.transparent,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: voiceState.voiceEnabled
-                          ? colorScheme.primaryContainer
-                          : colorScheme.surfaceContainerHigh,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      voiceState.voiceEnabled
-                          ? Icons.record_voice_over_rounded
-                          : Icons.voice_over_off_rounded,
-                      color: voiceState.voiceEnabled
-                          ? colorScheme.onPrimaryContainer
-                          : colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(width: AppConstants.space3),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Voice Guidance',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.bold,
+                // 4 session dots + today total
+                Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(4, (i) {
+                        final filled = i < state.completedCycles;
+                        return Container(
+                          width: 10,
+                          height: 10,
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: filled ? cs.primary : tm.muted,
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          voiceState.voiceEnabled
-                              ? '${voiceState.persona.label} • Active'
-                              : 'Voice Alerts Muted',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+                        );
+                      }),
                     ),
-                  ),
-                  IconButton.filledTonal(
-                    icon: const Icon(Icons.tune_rounded),
-                    tooltip: 'Voice Options',
-                    onPressed: () => PomodoroVoiceSettingsSheet.show(context),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: AppConstants.space5),
-
-            // White Noise Sound Selector
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Ambient White Noise',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            const SizedBox(height: AppConstants.space3),
-
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                crossAxisSpacing: AppConstants.space3,
-                mainAxisSpacing: AppConstants.space3,
-                childAspectRatio: 1.1,
-              ),
-              itemCount: _sounds.length,
-              itemBuilder: (ctx, idx) {
-                final item = _sounds[idx];
-                final isSelected = item['name'] == _selectedSound;
-
-                return GestureDetector(
-                  onTap: () {
-                    setState(() => _selectedSound = item['name'] as String);
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? colorScheme.primary
-                          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isSelected ? colorScheme.primary : Colors.transparent,
+                    const SizedBox(height: AppTokens.s2),
+                    Text(
+                      _formatTotal(state.todaySessions, state.todayMinutes),
+                      style: tt.bodySmall?.copyWith(
+                        color: tm.mutedFg,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                  ],
+                ),
+                const SizedBox(height: AppTokens.s5),
+
+                // Compact Voice coach row
+                TmCard(
+                  padding: EdgeInsets.zero,
+                  child: TmListRow(
+                    title:
+                        'Voice coach: ${voiceState.voiceEnabled ? 'On' : 'Off'}',
+                    subtitle: voiceState.persona.name,
+                    leading: Icon(Icons.record_voice_over_rounded,
+                        size: 20, color: tm.mutedFg),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          item['icon'] as IconData,
-                          color: isSelected
-                              ? colorScheme.onPrimary
-                              : colorScheme.primary,
-                          size: 26,
+                        Switch(
+                          value: voiceState.voiceEnabled,
+                          onChanged: (v) => ref
+                              .read(pomodoroVoiceSettingsProvider.notifier)
+                              .setVoiceEnabled(v),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          item['name'] as String,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: isSelected
-                                ? colorScheme.onPrimary
-                                : colorScheme.onSurface,
-                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                          ),
-                        ),
+                        Icon(Icons.chevron_right_rounded,
+                            size: 20, color: tm.mutedFg),
                       ],
                     ),
+                    onTap: () {
+                      showModalBottomSheet<void>(
+                        context: context,
+                        useRootNavigator: true,
+                        showDragHandle: true,
+                        builder: (_) => const PomodoroVoiceSettingsSheet(),
+                      );
+                    },
                   ),
-                );
-              },
+                ),
+                const SizedBox(height: AppTokens.s4),
+
+                // Background sound horizontal chips
+                const TmSectionHeader(
+                  title: 'Background sound',
+                  padding: EdgeInsets.only(bottom: AppTokens.s2),
+                ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final s in _sounds) ...[
+                        TmChip(
+                          label: s,
+                          selected: state.selectedSound == s,
+                          onTap: () => controller.setSound(s),
+                        ),
+                        const SizedBox(width: AppTokens.s2),
+                      ],
+                    ],
+                  ),
+                ),
+              ]),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -133,6 +133,20 @@ class DataTransferService {
 
     return importedCount;
   }
+
+  /// Export active and completed tasks as RFC-4180 CSV.
+  Future<String> exportToCsv() async {
+    final tasks = await _db.select(_db.tasks).get();
+    final buf = StringBuffer('id,title,completed,priority,dueDate,projectId\n');
+    String esc(String v) => '"${v.replaceAll('"', '""')}"';
+    for (final t in tasks.where((t) => !t.isDeleted)) {
+      buf.writeln(
+        '${esc(t.id)},${esc(t.title)},${t.isCompleted},${t.priority},'
+        '${t.dueDate?.toIso8601String() ?? ''},${esc(t.projectId ?? '')}',
+      );
+    }
+    return buf.toString();
+  }
 }
 
 final dataTransferServiceProvider = Provider<DataTransferService>((ref) {

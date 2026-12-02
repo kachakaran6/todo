@@ -1,633 +1,479 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:orbit_todo/core/constants/app_constants.dart';
-import 'package:orbit_todo/core/services/play_store_service.dart';
-import 'package:orbit_todo/core/theme/app_tokens.dart';
-import 'package:orbit_todo/core/theme/app_theme.dart';
-import 'package:orbit_todo/core/theme/font_tokens.dart';
-import 'package:orbit_todo/features/settings/application/preferences_provider.dart';
-import 'package:orbit_todo/features/settings/application/data_transfer_service.dart';
-import 'package:orbit_todo/features/settings/presentation/widgets/paywall_sheet.dart';
-import 'package:orbit_todo/features/pomodoro/presentation/widgets/pomodoro_voice_settings_sheet.dart';
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/services/play_store_service.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../ui/ui.dart';
+import '../../../pomodoro/presentation/widgets/pomodoro_voice_settings_sheet.dart';
+import '../../application/data_transfer_service.dart';
+import '../../application/preferences_provider.dart';
 
-
-/// Settings screen — theme, accent, font style, landing page, density, and preferences.
-class SettingsScreen extends ConsumerWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  String _query = '';
+  bool _previewDone = false;
+
+  bool _matches(String text) {
+    if (_query.isEmpty) return true;
+    return text.toLowerCase().contains(_query);
+  }
+
+  String _themeLabel(ThemeMode mode) => switch (mode) {
+        ThemeMode.light => 'Light',
+        ThemeMode.dark => 'Dark',
+        ThemeMode.system => 'System',
+      };
+
+  String _densityLabel(TaskDensity d) => switch (d) {
+        TaskDensity.compact => 'Compact',
+        TaskDensity.comfortable => 'Comfortable',
+        TaskDensity.spacious => 'Spacious',
+      };
+
+  String _landingLabel(int idx) => switch (idx) {
+        0 => 'Inbox',
+        1 => 'Focus',
+        2 => 'Priorities',
+        3 => 'Projects',
+        _ => 'Inbox',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final tm = context.tm;
+    final cs = context.cs;
+    final tt = context.tt;
     final prefs = ref.watch(preferencesNotifierProvider);
     final notifier = ref.read(preferencesNotifierProvider.notifier);
-    final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
-        padding: const EdgeInsets.symmetric(vertical: AppConstants.space2),
+        padding: const EdgeInsets.fromLTRB(
+          AppTokens.s4,
+          AppTokens.s2,
+          AppTokens.s4,
+          AppTokens.s6,
+        ),
         children: [
-          // ── Appearance ──────────────────────────────────────────────────
-          const _SectionHeader(label: 'Appearance'),
-
-          // Theme Mode Switch Toggle (Light / Dark)
-          SwitchListTile(
-            secondary: Icon(
-              prefs.themeMode == ThemeMode.dark
-                  ? Icons.dark_mode_rounded
-                  : Icons.light_mode_rounded,
-              color: theme.colorScheme.primary,
+          TextField(
+            decoration: const InputDecoration(
+              hintText: 'Search settings',
+              prefixIcon: Icon(Icons.search_rounded),
             ),
-            title: const Text('Dark Mode'),
-            subtitle: Text(
-              prefs.themeMode == ThemeMode.dark ? 'Dark theme active' : 'Light theme active',
-            ),
-            value: prefs.themeMode == ThemeMode.dark,
-            onChanged: (isDark) {
-              HapticFeedback.selectionClick();
-              notifier.setThemeMode(isDark ? ThemeMode.dark : ThemeMode.light);
-            },
+            onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
           ),
+          const SizedBox(height: AppTokens.s3),
 
-
-          const SizedBox(height: AppConstants.space3),
-
-          // Accent Color Swatches
-          // Accent Color Selector (1 Line, Label-Free Swatches)
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppConstants.space4,
-              vertical: AppConstants.space2,
+          // Live preview card
+          if (_query.isEmpty) ...[
+            const TmSectionHeader(
+              title: 'Preview',
+              padding: EdgeInsets.only(bottom: AppTokens.s2),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Accent Color',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: AppConstants.space3),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: AppAccent.values.map((accent) {
-                    final isSelected = prefs.accentTheme == accent;
-                    final swatch = accent.swatch(dark: context.tm.isDark);
-                    final onSwatch = context.tm.isDark
-                        ? AppTokens.accents[accent]!.$2.onPrimary
-                        : AppTokens.accents[accent]!.$1.onPrimary;
+            TmTaskRow(
+              title: 'Prepare presentation for Friday',
+              isCompleted: _previewDone,
+              density: prefs.taskDensity,
+              dueLabel: 'Tomorrow',
+              priorityLabel: 'High',
+              priorityColor: tm.destructive,
+              projectLabel: 'Work',
+              projectColor: cs.primary,
+              onToggle: () => setState(() => _previewDone = !_previewDone),
+            ),
+            const SizedBox(height: AppTokens.s4),
+          ],
 
-                    return GestureDetector(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        notifier.setAccentTheme(accent);
-                      },
-                      child: SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: Center(
-                          child: AnimatedContainer(
-                            duration: AppTokens.fast,
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: swatch,
-                              border: Border.all(
-                                color: isSelected
-                                    ? context.tm.foreground
-                                    : context.tm.border,
-                                width: isSelected ? 2.5 : 1,
-                              ),
-                            ),
-                            child: isSelected
-                                ? Icon(
-                                    Icons.check_rounded,
-                                    size: 20,
-                                    color: onSwatch,
-                                  )
-                                : null,
-                          ),
+          // Appearance
+          if (_matches('appearance theme accent density light dark')) ...[
+            const TmSectionHeader(
+              title: 'Appearance',
+              padding: EdgeInsets.only(bottom: AppTokens.s2),
+            ),
+            TmCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(AppTokens.s3),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Theme', style: tt.titleMedium),
+                        const SizedBox(height: AppTokens.s2),
+                        TmSegmented<ThemeMode>(
+                          scrollable: false,
+                          selected: prefs.themeMode,
+                          onChanged: notifier.setThemeMode,
+                          items: const [
+                            TmSegmentItem(
+                                value: ThemeMode.light, label: 'Light'),
+                            TmSegmentItem(value: ThemeMode.dark, label: 'Dark'),
+                            TmSegmentItem(
+                                value: ThemeMode.system, label: 'System'),
+                          ],
                         ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: AppConstants.space4),
-
-          // Font Style Setting Tile
-          ListTile(
-            leading: const Icon(Icons.font_download_rounded),
-            title: const Text('Font Style'),
-            subtitle: Text(prefs.fontStyle.description),
-            onTap: () => _showFontStylePicker(context, prefs.fontStyle, notifier),
-            trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-          ),
-
-
-
-          const SizedBox(height: AppConstants.space2),
-
-          // Task density
-          ListTile(
-            leading: const Icon(Icons.density_medium_rounded),
-            title: const Text('Task density'),
-            subtitle: Text(prefs.taskDensity.label),
-            onTap: () => _showDensityPicker(context, prefs.taskDensity, notifier),
-            trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-          ),
-
-          // Default Home Destination (PRD Requirement 6 & 7)
-          ListTile(
-            leading: const Icon(Icons.home_outlined),
-            title: const Text('Default Home Screen'),
-            subtitle: Text(_landingPageLabel(prefs.defaultLandingPage)),
-            onTap: () => _showLandingPagePicker(context, prefs.defaultLandingPage, notifier),
-            trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-          ),
-
-          // Home Screen Widgets Configuration & Preview (PRD Requirement)
-          ListTile(
-            leading: const Icon(Icons.widgets_outlined),
-            title: const Text('Home Screen Widgets'),
-            subtitle: const Text('Configure Today, Quick Add, Inbox & Focus widgets'),
-            onTap: () => context.push('/settings/widgets'),
-            trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-          ),
-
-          const Divider(height: AppConstants.space6),
-
-          // ── Pomodoro & Focus ──────────────────────────────────────────────
-          const _SectionHeader(label: 'Pomodoro & Focus'),
-
-          ListTile(
-            leading: const Icon(Icons.record_voice_over_rounded),
-            title: const Text('Pomodoro Voice Guidance'),
-            subtitle: const Text('Personas, milestone speech alerts, pitch & volume'),
-            onTap: () => PomodoroVoiceSettingsSheet.show(context),
-            trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-          ),
-
-          const Divider(height: AppConstants.space6),
-
-          // ── Tasks ────────────────────────────────────────────────────────
-          const _SectionHeader(label: 'Tasks'),
-
-          SwitchListTile(
-            secondary: const Icon(Icons.check_circle_outline_rounded),
-            title: const Text('Show completed in Today'),
-            subtitle: const Text('Keeps completed tasks visible on the Today screen'),
-            value: prefs.showCompletedInToday,
-            onChanged: (v) => notifier.setShowCompletedInToday(v),
-          ),
-
-          const Divider(height: AppConstants.space6),
-
-          // ── Data & Backup (PRD Section 7.3) ──────────────────────────────
-          const _SectionHeader(label: 'Data & Backup'),
-
-          ListTile(
-            leading: const Icon(Icons.download_rounded),
-            title: const Text('Export Local Backup (JSON)'),
-            subtitle: const Text('Save tasks, projects, and settings to JSON file'),
-            onTap: () async {
-              final jsonStr = await ref.read(dataTransferServiceProvider).exportToJson();
-              if (context.mounted) {
-                showDialog(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text('Backup Exported'),
-                    content: Text('Exported ${jsonStr.length} characters of backup data.'),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text('OK'),
-                      ),
-                    ],
+                        const SizedBox(height: AppTokens.s4),
+                        Text('Accent', style: tt.titleMedium),
+                        const SizedBox(height: AppTokens.s2),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: AppAccent.values.map((accent) {
+                            final isSelected = prefs.accentTheme == accent;
+                            final swatch = accent.swatch(dark: tm.isDark);
+                            final onSwatch = tm.isDark
+                                ? AppTokens.accents[accent]!.$2.onPrimary
+                                : AppTokens.accents[accent]!.$1.onPrimary;
+                            return GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                notifier.setAccentTheme(accent);
+                              },
+                              child: Semantics(
+                                button: true,
+                                selected: isSelected,
+                                label: accent.displayName,
+                                child: SizedBox(
+                                  width: AppTokens.minTouch,
+                                  height: AppTokens.minTouch,
+                                  child: Center(
+                                    child: Container(
+                                      width: 36,
+                                      height: 36,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: swatch,
+                                        border: Border.all(
+                                          color: isSelected
+                                              ? tm.foreground
+                                              : tm.border,
+                                          width: isSelected ? 2.5 : 1,
+                                        ),
+                                      ),
+                                      child: isSelected
+                                          ? Icon(
+                                              Icons.check_rounded,
+                                              size: 18,
+                                              color: onSwatch,
+                                            )
+                                          : null,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ),
                   ),
-                );
-              }
-            },
-          ),
-
-          ListTile(
-            leading: const Icon(Icons.upload_rounded),
-            title: const Text('Import Local Backup (JSON)'),
-            subtitle: const Text('Restore tasks and projects from JSON file'),
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Select backup file to restore')),
-              );
-            },
-          ),
-
-          const Divider(height: AppConstants.space6),
-
-          // ── Orbit Pro Features (100% Free) ──────────────────────────────
-          const _SectionHeader(label: 'Orbit Pro (100% Free)'),
-
-          ListTile(
-            leading: const Icon(Icons.stars_rounded, color: Colors.amber),
-            title: const Text('Orbit Pro — All Features Unlocked'),
-            subtitle: const Text('Smart Lists, Custom Fields, Templates & Widgets are 100% free'),
-            trailing: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.green.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Text(
-                'UNLOCKED',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 10,
-                  color: Colors.green,
-                ),
+                  const Divider(),
+                  TmListRow(
+                    title: 'Task density',
+                    subtitle: _densityLabel(prefs.taskDensity),
+                    leading: Icon(Icons.view_headline_rounded,
+                        size: 20, color: tm.mutedFg),
+                    showChevron: true,
+                    onTap: () => _pickDensity(prefs.taskDensity, notifier),
+                  ),
+                  if (kDebugMode) ...[
+                    const Divider(),
+                    TmListRow(
+                      title: 'Design gallery',
+                      subtitle: 'Debug component preview',
+                      leading: Icon(Icons.palette_outlined,
+                          size: 20, color: tm.mutedFg),
+                      showChevron: true,
+                      onTap: () => context.push('/design-gallery'),
+                    ),
+                  ],
+                ],
               ),
             ),
-            onTap: () => showPaywallSheet(context),
-          ),
+            const SizedBox(height: AppTokens.s4),
+          ],
 
-          const Divider(height: AppConstants.space6),
+          // Home
+          if (_matches('home start screen widgets')) ...[
+            const TmSectionHeader(
+              title: 'Home',
+              padding: EdgeInsets.only(bottom: AppTokens.s2),
+            ),
+            TmCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  TmListRow(
+                    title: 'Start screen',
+                    subtitle: _landingLabel(prefs.defaultLandingPage),
+                    leading: Icon(Icons.home_outlined,
+                        size: 20, color: tm.mutedFg),
+                    showChevron: true,
+                    onTap: () => _pickLanding(prefs.defaultLandingPage, notifier),
+                  ),
+                  const Divider(),
+                  TmListRow(
+                    title: 'Home screen widgets',
+                    subtitle: 'Today, Quick add, Inbox, Focus',
+                    leading: Icon(Icons.widgets_outlined,
+                        size: 20, color: tm.mutedFg),
+                    showChevron: true,
+                    onTap: () => context.push('/settings/widgets'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppTokens.s4),
+          ],
 
-          // ── About ────────────────────────────────────────────────────────
-          const _SectionHeader(label: 'About'),
+          // Focus
+          if (_matches('focus timer voice coach sound')) ...[
+            const TmSectionHeader(
+              title: 'Focus',
+              padding: EdgeInsets.only(bottom: AppTokens.s2),
+            ),
+            TmCard(
+              padding: EdgeInsets.zero,
+              child: TmListRow(
+                title: 'Voice coach',
+                subtitle: 'Personas, milestone speech alerts, volume',
+                leading: Icon(Icons.record_voice_over_outlined,
+                    size: 20, color: tm.mutedFg),
+                showChevron: true,
+                onTap: () {
+                  showModalBottomSheet<void>(
+                    context: context,
+                    useRootNavigator: true,
+                    showDragHandle: true,
+                    builder: (_) => const PomodoroVoiceSettingsSheet(),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: AppTokens.s4),
+          ],
 
-          const ListTile(
-            leading: Icon(Icons.info_outline_rounded),
-            title: Text('TaskMitra'),
-            subtitle: Text('Version 1.0.0 (Expansion Ready)'),
-          ),
+          // Tasks
+          if (_matches('tasks show completed today')) ...[
+            const TmSectionHeader(
+              title: 'Tasks',
+              padding: EdgeInsets.only(bottom: AppTokens.s2),
+            ),
+            TmCard(
+              padding: EdgeInsets.zero,
+              child: TmListRow(
+                title: 'Show completed in Today',
+                subtitle: prefs.showCompletedInToday ? 'On' : 'Off',
+                leading: Icon(Icons.check_circle_outline_rounded,
+                    size: 20, color: tm.mutedFg),
+                trailing: Switch(
+                  value: prefs.showCompletedInToday,
+                  onChanged: notifier.setShowCompletedInToday,
+                ),
+                onTap: () => notifier
+                    .setShowCompletedInToday(!prefs.showCompletedInToday),
+              ),
+            ),
+            const SizedBox(height: AppTokens.s4),
+          ],
 
-          ListTile(
-            leading: const Icon(Icons.system_update_rounded),
-            title: const Text('Check for updates'),
-            subtitle: const Text('Fetch latest Play Store version'),
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Checking Google Play for updates...')),
-              );
-              PlayStoreService.checkForUpdate(forceImmediate: true);
-            },
-          ),
+          // Data
+          if (_matches('data backup restore export json csv')) ...[
+            const TmSectionHeader(
+              title: 'Data',
+              padding: EdgeInsets.only(bottom: AppTokens.s2),
+            ),
+            TmCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  TmListRow(
+                    title: 'Backup (JSON)',
+                    subtitle: 'Copy full backup to clipboard',
+                    leading: Icon(Icons.download_outlined,
+                        size: 20, color: tm.mutedFg),
+                    onTap: () async {
+                      final svc = ref.read(dataTransferServiceProvider);
+                      final json = await svc.exportToJson();
+                      await Clipboard.setData(ClipboardData(text: json));
+                      if (context.mounted) {
+                        showTmSnack(context, 'Backup copied to clipboard');
+                      }
+                    },
+                  ),
+                  const Divider(),
+                  TmListRow(
+                    title: 'Restore (JSON)',
+                    subtitle: 'Import from pasted JSON backup',
+                    leading: Icon(Icons.upload_outlined,
+                        size: 20, color: tm.mutedFg),
+                    onTap: () => _openRestoreSheet(),
+                  ),
+                  const Divider(),
+                  TmListRow(
+                    title: 'Export CSV',
+                    subtitle: 'Copy tasks as CSV',
+                    leading: Icon(Icons.table_chart_outlined,
+                        size: 20, color: tm.mutedFg),
+                    onTap: () async {
+                      final svc = ref.read(dataTransferServiceProvider);
+                      final csv = await svc.exportToCsv();
+                      await Clipboard.setData(ClipboardData(text: csv));
+                      if (context.mounted) {
+                        showTmSnack(context, 'CSV copied to clipboard');
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppTokens.s4),
+          ],
 
-          ListTile(
-            leading: const Icon(Icons.star_outline_rounded),
-            title: const Text('Rate app on Play Store'),
-            subtitle: const Text('Leave a review or rating'),
-            onTap: () => PlayStoreService.requestReview(),
-          ),
-
-
-          const SizedBox(height: AppConstants.space8),
+          // About
+          if (_matches('about version privacy feedback')) ...[
+            const TmSectionHeader(
+              title: 'About',
+              padding: EdgeInsets.only(bottom: AppTokens.s2),
+            ),
+            TmCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  TmListRow(
+                    title: 'TaskMitra',
+                    subtitle: 'Version 1.0.0+9 · ${_themeLabel(prefs.themeMode)}',
+                    leading: Icon(Icons.info_outline_rounded,
+                        size: 20, color: tm.mutedFg),
+                  ),
+                  const Divider(),
+                  TmListRow(
+                    title: 'Privacy',
+                    subtitle: 'Offline-first. Your data stays on this device.',
+                    leading: Icon(Icons.lock_outline_rounded,
+                        size: 20, color: tm.mutedFg),
+                  ),
+                  const Divider(),
+                  TmListRow(
+                    title: 'Send feedback',
+                    subtitle: 'Rate or review on Google Play',
+                    leading: Icon(Icons.star_outline_rounded,
+                        size: 20, color: tm.mutedFg),
+                    showChevron: true,
+                    onTap: () => PlayStoreService.requestReview(),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  void _showFontStylePicker(
-    BuildContext context,
-    AppFontStyle current,
-    PreferencesNotifier notifier,
-  ) {
-    showModalBottomSheet<void>(
+  void _pickDensity(TaskDensity current, PreferencesNotifier notifier) {
+    showTmSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        final theme = Theme.of(ctx);
-        final colorScheme = theme.colorScheme;
-
-        return Container(
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHigh,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            border: Border.all(
-              color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final d in TaskDensity.values)
+            TmListRow(
+              title: _densityLabel(d),
+              trailing: current == d
+                  ? Icon(Icons.check_rounded, color: context.cs.primary)
+                  : null,
+              onTap: () {
+                notifier.setTaskDensity(d);
+                Navigator.of(ctx).pop();
+              },
             ),
-          ),
-          padding: EdgeInsets.fromLTRB(
-            AppConstants.space4,
-            AppConstants.space3,
-            AppConstants.space4,
-            MediaQuery.of(ctx).padding.bottom + AppConstants.space4,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppConstants.space4),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: colorScheme.primary.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.font_download_rounded,
-                      color: colorScheme.primary,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: AppConstants.space3),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Font Style',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        'Choose your typography personality',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppConstants.space4),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(ctx).size.height * 0.55,
-                ),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  physics: const BouncingScrollPhysics(),
-                  itemCount: AppFontStyle.values.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 8),
-                  itemBuilder: (ctx, index) {
-                    final font = AppFontStyle.values[index];
-                    final isSelected = current == font;
-
-                    return InkWell(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        notifier.setFontStyle(font);
-                        Navigator.pop(ctx);
-                      },
-                      borderRadius: BorderRadius.circular(16),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        padding: const EdgeInsets.all(AppConstants.space3),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? colorScheme.primary.withValues(alpha: 0.12)
-                              : colorScheme.surfaceContainer.withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isSelected ? colorScheme.primary : Colors.transparent,
-                            width: 2,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    font.displayName,
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                                      color: isSelected ? colorScheme.primary : colorScheme.onSurface,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    font.description,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (isSelected)
-                              Icon(
-                                Icons.check_circle_rounded,
-                                color: colorScheme.primary,
-                                size: 22,
-                              ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+        ],
+      ),
     );
   }
 
-  String _landingPageLabel(int index) => switch (index) {
+  void _pickLanding(int current, PreferencesNotifier notifier) {
+    showTmSheet<void>(
+      context: context,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final idx in [0, 2, 1, 3])
+            TmListRow(
+              title: _landingLabel(idx),
+              trailing: current == idx
+                  ? Icon(Icons.check_rounded, color: context.cs.primary)
+                  : null,
+              onTap: () {
+                notifier.setDefaultLandingPage(idx);
+                Navigator.of(ctx).pop();
+              },
+            ),
+        ],
+      ),
+    );
+  }
 
-        0 => 'Inbox',
-        1 => 'Today (Default)',
-        2 => 'Projects',
-        3 => 'All Tasks',
-        _ => 'Today',
-      };
-
-  void _showLandingPagePicker(
-    BuildContext context,
-    int current,
-    PreferencesNotifier notifier,
-  ) {
-    showModalBottomSheet<void>(
+  void _openRestoreSheet() {
+    final controller = TextEditingController();
+    showTmSheet<void>(
       context: context,
       builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(AppConstants.space4),
+        padding: const EdgeInsets.fromLTRB(
+          AppTokens.s4,
+          0,
+          AppTokens.s4,
+          AppTokens.s4,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Default Home Screen', style: Theme.of(ctx).textTheme.titleMedium),
-            const SizedBox(height: AppConstants.space2),
-            Text(
-              'Pressing Back on non-home screens returns here first.',
-              style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                  ),
-            ),
-            const SizedBox(height: AppConstants.space4),
-            ...[0, 1, 2, 3].map(
-              (idx) => ListTile(
-                title: Text(_landingPageLabel(idx)),
-                trailing: current == idx
-                    ? Icon(Icons.check_rounded,
-                        color: Theme.of(ctx).colorScheme.primary)
-                    : null,
-                onTap: () {
-                  notifier.setDefaultLandingPage(idx);
-                  Navigator.pop(ctx);
-                },
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppConstants.radiusMD),
-                ),
+            Text('Restore backup', style: context.tt.headlineMedium),
+            const SizedBox(height: AppTokens.s2),
+            TextField(
+              controller: controller,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                hintText: 'Paste JSON backup here',
               ),
             ),
-            SizedBox(height: MediaQuery.of(context).padding.bottom),
+            const SizedBox(height: AppTokens.s3),
+            TmButton(
+              label: 'Restore',
+              onPressed: () async {
+                final raw = controller.text.trim();
+                if (raw.isEmpty) return;
+                try {
+                  final svc = ref.read(dataTransferServiceProvider);
+                  final count = await svc.importFromJson(raw);
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                  if (mounted) {
+                    showTmSnack(context, 'Restored $count items');
+                  }
+                } catch (_) {
+                  if (mounted) {
+                    showTmSnack(context, 'Invalid backup file.');
+                  }
+                }
+              },
+            ),
           ],
         ),
-      ),
-    );
-  }
-
-  void _showDensityPicker(
-    BuildContext context,
-    TaskDensity current,
-    PreferencesNotifier notifier,
-  ) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(AppConstants.space4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Task density', style: Theme.of(ctx).textTheme.titleMedium),
-            const SizedBox(height: AppConstants.space2),
-            Text(
-              'Controls the amount of space between tasks in lists.',
-              style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-                  ),
-            ),
-            const SizedBox(height: AppConstants.space4),
-            ...TaskDensity.values.map(
-              (density) => ListTile(
-                title: Text(density.label),
-                trailing: current == density
-                    ? Icon(Icons.check_rounded,
-                        color: Theme.of(ctx).colorScheme.primary)
-                    : null,
-                onTap: () {
-                  notifier.setTaskDensity(density);
-                  Navigator.pop(ctx);
-                },
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppConstants.radiusMD),
-                ),
-              ),
-            ),
-            SizedBox(height: MediaQuery.of(context).padding.bottom),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ThemeSelectorCard extends StatelessWidget {
-  const _ThemeSelectorCard({
-    required this.label,
-    required this.icon,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppConstants.radiusMD),
-        child: AnimatedContainer(
-          duration: 200.ms,
-          padding: const EdgeInsets.symmetric(
-            vertical: AppConstants.space3,
-            horizontal: AppConstants.space2,
-          ),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? colorScheme.primaryContainer
-                : colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(AppConstants.radiusMD),
-            border: Border.all(
-              color: isSelected ? colorScheme.primary : Colors.transparent,
-              width: 2,
-            ),
-          ),
-          child: Column(
-            children: [
-              Icon(
-                icon,
-                color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                size: 24,
-              ),
-              const SizedBox(height: AppConstants.space1),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                      color: isSelected ? colorScheme.primary : colorScheme.onSurfaceVariant,
-                    ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.label});
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppConstants.space4,
-        AppConstants.space3,
-        AppConstants.space4,
-        AppConstants.space1,
-      ),
-      child: Text(
-        label.toUpperCase(),
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: Theme.of(context).colorScheme.primary,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.0,
-            ),
       ),
     );
   }

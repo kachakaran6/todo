@@ -77,12 +77,15 @@ class TmSegmented<T> extends StatelessWidget {
                     ),
                     const SizedBox(width: AppTokens.s2),
                   ],
-                  Text(
-                    item.label,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: tt.labelLarge?.copyWith(
-                      color: isSelected ? cs.primary : tm.mutedFg,
+                  Flexible(
+                    child: Text(
+                      item.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      softWrap: false,
+                      style: tt.labelLarge?.copyWith(
+                        color: isSelected ? cs.primary : tm.mutedFg,
+                      ),
                     ),
                   ),
                   if (item.count != null) ...[
@@ -122,7 +125,7 @@ class TmSegmented<T> extends StatelessWidget {
         color: tm.secondary,
         borderRadius: BorderRadius.circular(AppTokens.rCard),
       ),
-      child: scrollable
+      child: useScrollable
           ? SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(
