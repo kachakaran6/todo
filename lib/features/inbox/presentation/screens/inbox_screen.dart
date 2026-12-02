@@ -73,8 +73,29 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   }
 
   Future<void> _completeWithUndo(TaskEntity task) async {
-    final repo = ref.read(taskRepositoryProvider);
     final nextState = !task.isCompleted;
+    if (nextState) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Mark task as complete?'),
+          content: Text(task.title),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Not yet'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Complete'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true || !mounted) return;
+    }
+
+    final repo = ref.read(taskRepositoryProvider);
     await repo.toggleTaskCompleted(task.id, completed: nextState);
     if (!mounted) return;
     showTmSnack(
