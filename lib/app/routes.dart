@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -11,6 +12,7 @@ import '../../features/all_tasks/presentation/screens/all_tasks_screen.dart';
 import '../../features/completed/presentation/screens/completed_screen.dart';
 import '../../features/tasks/presentation/screens/task_detail_screen.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
+import '../../features/settings/presentation/screens/design_gallery_screen.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/widgets/presentation/screens/widget_configuration_screen.dart';
 import '../../features/widgets/presentation/screens/widget_diagnostics_screen.dart';
@@ -203,5 +205,11 @@ final router = GoRouter(
       name: 'onboarding',
       builder: (context, state) => const OnboardingScreen(),
     ),
+    if (kDebugMode)
+      GoRoute(
+        path: '/design-gallery',
+        name: 'design_gallery',
+        builder: (context, state) => const DesignGalleryScreen(),
+      ),
   ],
 );

@@ -1,43 +1,63 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../../core/theme/color_tokens.dart';
 import '../../features/settings/application/preferences_provider.dart';
 import '../../features/tasks/application/tasks_provider.dart';
 import '../../features/widgets/application/widget_snapshot_service.dart';
 import 'routes.dart';
 
-/// Root MaterialApp for Orbit Todo.
-/// Reads theme preferences from Riverpod and builds the correct
-/// ThemeData on the fly. Theme changes apply instantly without restart.
-class OrbitTodoApp extends ConsumerWidget {
+/// Root MaterialApp for TaskMitra.
+/// Uses granular Riverpod selectors so theme rebuilds only when
+/// themeMode, accentTheme, or fontStyle actually change.
+class OrbitTodoApp extends ConsumerStatefulWidget {
   const OrbitTodoApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final prefs = ref.watch(preferencesNotifierProvider);
+  ConsumerState<OrbitTodoApp> createState() => _OrbitTodoAppState();
+}
 
-    // Auto-sync home screen widgets on database changes or initial load (PRD Section 7.3)
-    ref.listen(allActiveTasksProvider, (_, __) {
-      ref.read(widgetSnapshotServiceProvider).rebuildAllSnapshots();
+class _OrbitTodoAppState extends ConsumerState<OrbitTodoApp> {
+  Timer? _widgetSyncDebounce;
+
+  @override
+  void dispose() {
+    _widgetSyncDebounce?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleWidgetSync() {
+    _widgetSyncDebounce?.cancel();
+    _widgetSyncDebounce = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) {
+        ref.read(widgetSnapshotServiceProvider).rebuildAllSnapshots();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final themeMode = ref.watch(
+      preferencesNotifierProvider.select((p) => p.themeMode),
+    );
+    final accentTheme = ref.watch(
+      preferencesNotifierProvider.select((p) => p.accentTheme),
+    );
+
+    // Debounced auto-sync for home screen widgets on database changes
+    ref.listen(allActiveTasksProvider, (_, _) {
+      _scheduleWidgetSync();
     });
 
     return MaterialApp.router(
       title: 'TaskMitra',
       debugShowCheckedModeBanner: false,
       routerConfig: router,
-      themeMode: prefs.themeMode,
-      theme: OrbitTheme.build(
-        accent: prefs.accentTheme,
-        fontStyle: prefs.fontStyle,
-        brightness: Brightness.light,
-      ),
-      darkTheme: OrbitTheme.build(
-        accent: prefs.accentTheme,
-        fontStyle: prefs.fontStyle,
-        brightness: Brightness.dark,
-      ),
+      themeMode: themeMode,
+      theme: buildTheme(dark: false, accent: accentTheme),
+      darkTheme: buildTheme(dark: true, accent: accentTheme),
       // Global scroll behavior (more natural physics on all platforms)
       scrollBehavior: const _OrbitScrollBehavior(),
     );

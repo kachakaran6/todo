@@ -7,7 +7,8 @@ import 'package:go_router/go_router.dart';
 
 import 'package:orbit_todo/core/constants/app_constants.dart';
 import 'package:orbit_todo/core/services/play_store_service.dart';
-import 'package:orbit_todo/core/theme/color_tokens.dart';
+import 'package:orbit_todo/core/theme/app_tokens.dart';
+import 'package:orbit_todo/core/theme/app_theme.dart';
 import 'package:orbit_todo/core/theme/font_tokens.dart';
 import 'package:orbit_todo/features/settings/application/preferences_provider.dart';
 import 'package:orbit_todo/features/settings/application/data_transfer_service.dart';
@@ -74,50 +75,45 @@ class SettingsScreen extends ConsumerWidget {
                 const SizedBox(height: AppConstants.space3),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    AccentTheme.pink,
-                    AccentTheme.skyBlue,
-                    AccentTheme.yellow,
-                    AccentTheme.orange,
-                    AccentTheme.monochrome,
-                  ].map((accent) {
+                  children: AppAccent.values.map((accent) {
                     final isSelected = prefs.accentTheme == accent;
+                    final swatch = accent.swatch(dark: context.tm.isDark);
+                    final onSwatch = context.tm.isDark
+                        ? AppTokens.accents[accent]!.$2.onPrimary
+                        : AppTokens.accents[accent]!.$1.onPrimary;
 
                     return GestureDetector(
                       onTap: () {
                         HapticFeedback.selectionClick();
                         notifier.setAccentTheme(accent);
                       },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: accent.swatch,
-                          border: Border.all(
-                            color: isSelected
-                                ? (theme.brightness == Brightness.dark ? Colors.white : Colors.black87)
-                                : Colors.transparent,
-                            width: isSelected ? 3.0 : 0.0,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: accent.swatch.withValues(alpha: isSelected ? 0.5 : 0.25),
-                              blurRadius: isSelected ? 10 : 4,
-                              offset: const Offset(0, 2),
+                      child: SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Center(
+                          child: AnimatedContainer(
+                            duration: AppTokens.fast,
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: swatch,
+                              border: Border.all(
+                                color: isSelected
+                                    ? context.tm.foreground
+                                    : context.tm.border,
+                                width: isSelected ? 2.5 : 1,
+                              ),
                             ),
-                          ],
+                            child: isSelected
+                                ? Icon(
+                                    Icons.check_rounded,
+                                    size: 20,
+                                    color: onSwatch,
+                                  )
+                                : null,
+                          ),
                         ),
-                        child: isSelected
-                            ? Icon(
-                                Icons.check_rounded,
-                                size: 22,
-                                color: ThemeData.estimateBrightnessForColor(accent.swatch) == Brightness.dark
-                                    ? Colors.white
-                                    : Colors.black87,
-                              )
-                            : null,
                       ),
                     );
                   }).toList(),

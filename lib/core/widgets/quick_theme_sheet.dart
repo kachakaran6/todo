@@ -3,7 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../constants/app_constants.dart';
-import '../theme/color_tokens.dart';
+import '../theme/app_tokens.dart';
+import '../theme/app_theme.dart';
 import '../theme/font_tokens.dart';
 import '../../features/settings/application/preferences_provider.dart';
 
@@ -133,49 +134,39 @@ class QuickThemeSheet extends ConsumerWidget {
           const SizedBox(height: AppConstants.space3),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              AccentTheme.pink,
-              AccentTheme.skyBlue,
-              AccentTheme.yellow,
-              AccentTheme.orange,
-              AccentTheme.monochrome,
-            ].map((accent) {
+            children: AppAccent.values.map((accent) {
               final isSelected = prefs.accentTheme == accent;
+              final swatch = accent.swatch(dark: context.tm.isDark);
+              final onSwatch = context.tm.isDark
+                  ? AppTokens.accents[accent]!.$2.onPrimary
+                  : AppTokens.accents[accent]!.$1.onPrimary;
 
               return GestureDetector(
                 onTap: () {
                   notifier.setAccentTheme(accent);
                 },
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: accent.swatch,
-                    border: Border.all(
-                      color: isSelected
-                          ? (theme.brightness == Brightness.dark ? Colors.white : Colors.black87)
-                          : Colors.transparent,
-                      width: isSelected ? 3.0 : 0.0,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: accent.swatch.withValues(alpha: isSelected ? 0.5 : 0.25),
-                        blurRadius: isSelected ? 10 : 4,
-                        offset: const Offset(0, 2),
+                  duration: AppTokens.fast,
+                  width: 48,
+                  height: 48,
+                  alignment: Alignment.center,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: swatch,
+                      border: Border.all(
+                        color: isSelected
+                            ? context.tm.foreground
+                            : context.tm.border,
+                        width: isSelected ? 2.5 : 1,
                       ),
-                    ],
+                    ),
+                    child: isSelected
+                        ? Icon(Icons.check_rounded, size: 20, color: onSwatch)
+                        : null,
                   ),
-                  child: isSelected
-                      ? Icon(
-                          Icons.check_rounded,
-                          size: 20,
-                          color: ThemeData.estimateBrightnessForColor(accent.swatch) == Brightness.dark
-                              ? Colors.white
-                              : Colors.black87,
-                        )
-                      : null,
                 ),
               );
             }).toList(),

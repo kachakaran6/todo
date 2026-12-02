@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../../core/theme/color_tokens.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/font_tokens.dart';
 import '../../../core/constants/app_constants.dart';
 import '../data/preferences_repository.dart';
@@ -40,7 +40,7 @@ class PreferencesNotifier extends _$PreferencesNotifier {
     state = state.copyWith(themeMode: mode);
   }
 
-  Future<void> setAccentTheme(AccentTheme accent) async {
+  Future<void> setAccentTheme(AppAccent accent) async {
     await _repo.setAccentTheme(accent);
     state = state.copyWith(accentTheme: accent);
   }

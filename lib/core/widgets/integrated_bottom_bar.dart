@@ -1,7 +1,7 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
+import '../theme/app_tokens.dart';
 
 class NavTabItem {
   final IconData selectedIcon;
@@ -19,7 +19,8 @@ class NavTabItem {
   });
 }
 
-/// Luna Floating Glassmorphic Bottom Navigation Bar
+/// Flat Wrapup-styled bottom navigation bar (card surface + 1px top border,
+/// 4 destinations + 48dp center Add button, no gradient or blur).
 class IntegratedBottomBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -38,26 +39,26 @@ class IntegratedBottomBar extends StatelessWidget {
     NavTabItem(
       selectedIcon: Icons.inbox_rounded,
       unselectedIcon: Icons.inbox_outlined,
-      label: 'Capture',
+      label: 'Inbox',
       branchIndex: 0,
-    ),
-    NavTabItem(
-      selectedIcon: Icons.timer_rounded,
-      unselectedIcon: Icons.timer_outlined,
-      label: 'Pomodoro',
-      branchIndex: 1,
-    ),
-    NavTabItem(
-      selectedIcon: Icons.add_rounded,
-      unselectedIcon: Icons.add_rounded,
-      label: '',
-      branchIndex: null,
     ),
     NavTabItem(
       selectedIcon: Icons.grid_view_rounded,
       unselectedIcon: Icons.grid_view_outlined,
-      label: 'Matrix',
+      label: 'Priorities',
       branchIndex: 2,
+    ),
+    NavTabItem(
+      selectedIcon: Icons.add_rounded,
+      unselectedIcon: Icons.add_rounded,
+      label: 'Add task',
+      branchIndex: null,
+    ),
+    NavTabItem(
+      selectedIcon: Icons.timer_rounded,
+      unselectedIcon: Icons.timer_outlined,
+      label: 'Focus',
+      branchIndex: 1,
     ),
     NavTabItem(
       selectedIcon: Icons.folder_rounded,
@@ -67,158 +68,105 @@ class IntegratedBottomBar extends StatelessWidget {
     ),
   ];
 
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final tm = context.tm;
+    final cs = context.cs;
+    final tt = context.tt;
     final activeTabs = tabs ?? _defaultTabs;
-
-    final barBg = isDark
-        ? const Color(0xFF1B1D24).withValues(alpha: 0.88)
-        : Colors.white.withValues(alpha: 0.88);
-
-    final activeColor = theme.colorScheme.primary;
-    final inactiveColor = isDark
-        ? Colors.white.withValues(alpha: 0.40)
-        : Colors.black.withValues(alpha: 0.40);
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
     return Container(
-      margin: const EdgeInsets.only(left: 20, right: 20, bottom: 20),
-      height: 72,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(36),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            decoration: BoxDecoration(
-              color: barBg,
-              borderRadius: BorderRadius.circular(36),
-              border: Border.all(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.10)
-                    : Colors.black.withValues(alpha: 0.06),
-                width: 1,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.08),
-                  blurRadius: 24,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: List.generate(activeTabs.length, (index) {
-                final tab = activeTabs[index];
+      height: AppTokens.bottomBarHeight + bottomPadding,
+      padding: EdgeInsets.only(bottom: bottomPadding),
+      decoration: BoxDecoration(
+        color: tm.card,
+        border: Border(
+          top: BorderSide(color: tm.border, width: 1),
+        ),
+      ),
+      child: Row(
+        children: List.generate(activeTabs.length, (index) {
+          final tab = activeTabs[index];
 
-                // Center Floating Action Button (index 2 or branchIndex null)
-                if (tab.branchIndex == null || index == 2) {
-                  return GestureDetector(
-                    onTap: () {
-                      HapticFeedback.lightImpact();
-                      onQuickAddTap();
-                    },
-                    child: Container(
-                      width: 50,
-                      height: 50,
-                      decoration: BoxDecoration(
-                        gradient: AppColors.fabCoralGradient,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: isDark
-                                ? AppColors.deepCoralRose.withValues(alpha: 0.30)
-                                : AppColors.deepCoralRose.withValues(alpha: 0.18),
-                            blurRadius: 10,
-                            spreadRadius: -2,
-                            offset: const Offset(0, 4),
-                          ),
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: isDark ? 0.30 : 0.08),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-
-                      ),
-                      child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
-                    ),
-                  );
-                }
-
-                final targetBranch = tab.branchIndex ?? index;
-                final isSelected = currentIndex == targetBranch;
-
-                return Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      onTap(targetBranch);
-                    },
-                    child: Container(
-                      color: Colors.transparent,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          AnimatedScale(
-                            duration: const Duration(milliseconds: 200),
-                            scale: isSelected ? 1.15 : 1.0,
-                            curve: Curves.easeOutBack,
-                            child: tab.badge != null
-                                ? Badge(
-                                    label: tab.badge,
-                                    child: Icon(
-                                      isSelected ? tab.selectedIcon : tab.unselectedIcon,
-                                      size: 23,
-                                      color: isSelected ? activeColor : inactiveColor,
-                                    ),
-                                  )
-                                : Icon(
-                                    isSelected ? tab.selectedIcon : tab.unselectedIcon,
-                                    size: 23,
-                                    color: isSelected ? activeColor : inactiveColor,
-                                  ),
-                          ),
-                          const SizedBox(height: 2),
-                          // Subtle Active Indicator Bar
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 250),
-                            curve: Curves.easeOutCubic,
-                            margin: const EdgeInsets.only(bottom: 2),
-                            width: isSelected ? 12 : 0,
-                            height: 3,
-                            decoration: BoxDecoration(
-                              color: isSelected ? activeColor : Colors.transparent,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                          AnimatedDefaultTextStyle(
-                            duration: const Duration(milliseconds: 200),
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                              color: isSelected ? activeColor : inactiveColor,
-                              fontFamily: theme.textTheme.bodySmall?.fontFamily,
-                            ),
-                            child: Text(
-                              tab.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
+          if (tab.branchIndex == null || index == 2) {
+            return Expanded(
+              child: Center(
+                child: Semantics(
+                  button: true,
+                  label: 'Add task',
+                  child: Material(
+                    color: cs.primary,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        onQuickAddTap();
+                      },
+                      customBorder: const CircleBorder(),
+                      child: Container(
+                        width: AppTokens.minTouch,
+                        height: AppTokens.minTouch,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: AppTokens.shadowMd(tm.isDark),
+                        ),
+                        child: Icon(
+                          Icons.add_rounded,
+                          color: cs.onPrimary,
+                          size: 26,
+                        ),
                       ),
                     ),
                   ),
-                );
-              }),
+                ),
+              ),
+            );
+          }
+
+          final isSelected = tab.branchIndex == currentIndex;
+          final color = isSelected ? cs.primary : tm.mutedFg;
+
+          return Expanded(
+            child: Semantics(
+              button: true,
+              selected: isSelected,
+              label: tab.label,
+              child: InkWell(
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  onTap(tab.branchIndex!);
+                },
+                child: SizedBox(
+                  height: AppTokens.bottomBarHeight,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        isSelected ? tab.selectedIcon : tab.unselectedIcon,
+                        color: color,
+                        size: 22,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        tab.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tt.labelMedium?.copyWith(
+                          color: color,
+                          fontSize: 11,
+                          fontWeight:
+                              isSelected ? FontWeight.w600 : FontWeight.w500,
+                          letterSpacing: 0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
+          );
+        }),
       ),
     );
   }

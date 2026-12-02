@@ -94,26 +94,26 @@ class _NarrowLayout extends ConsumerWidget {
       const NavTabItem(
         selectedIcon: Icons.inbox_rounded,
         unselectedIcon: Icons.inbox_outlined,
-        label: 'Capture',
+        label: 'Inbox',
         branchIndex: 0,
-      ),
-      const NavTabItem(
-        selectedIcon: Icons.timer_rounded,
-        unselectedIcon: Icons.timer_outlined,
-        label: 'Pomodoro',
-        branchIndex: 1,
-      ),
-      const NavTabItem(
-        selectedIcon: Icons.add_rounded,
-        unselectedIcon: Icons.add_rounded,
-        label: '',
-        branchIndex: null,
       ),
       const NavTabItem(
         selectedIcon: Icons.grid_view_rounded,
         unselectedIcon: Icons.grid_view_outlined,
-        label: 'Matrix',
+        label: 'Priorities',
         branchIndex: 2,
+      ),
+      const NavTabItem(
+        selectedIcon: Icons.add_rounded,
+        unselectedIcon: Icons.add_rounded,
+        label: 'Add task',
+        branchIndex: null,
+      ),
+      const NavTabItem(
+        selectedIcon: Icons.timer_rounded,
+        unselectedIcon: Icons.timer_outlined,
+        label: 'Focus',
+        branchIndex: 1,
       ),
       const NavTabItem(
         selectedIcon: Icons.folder_rounded,
@@ -124,7 +124,6 @@ class _NarrowLayout extends ConsumerWidget {
     ];
 
     return Scaffold(
-      extendBody: true,
       body: navigationShell,
       bottomNavigationBar: IntegratedBottomBar(
         currentIndex: navigationShell.currentIndex,
@@ -194,17 +193,17 @@ class _WideLayout extends ConsumerWidget {
               NavigationRailDestination(
                 icon: Icon(Icons.inbox_outlined),
                 selectedIcon: Icon(Icons.inbox_rounded),
-                label: Text('Capture'),
+                label: Text('Inbox'),
               ),
               NavigationRailDestination(
                 icon: Icon(Icons.timer_outlined),
                 selectedIcon: Icon(Icons.timer_rounded),
-                label: Text('Pomodoro'),
+                label: Text('Focus'),
               ),
               NavigationRailDestination(
                 icon: Icon(Icons.grid_view_outlined),
                 selectedIcon: Icon(Icons.grid_view_rounded),
-                label: Text('Matrix'),
+                label: Text('Priorities'),
               ),
               NavigationRailDestination(
                 icon: Icon(Icons.folder_open_outlined),

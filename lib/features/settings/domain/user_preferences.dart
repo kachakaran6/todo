@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/color_tokens.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../core/theme/font_tokens.dart';
 import '../../../core/constants/app_constants.dart';
 
 /// User preferences domain model.
-/// All values have sensible defaults for a first-run experience.
+/// Defaults: Light theme, Pink accent, Inter font, Comfortable density.
 class UserPrefs {
   const UserPrefs({
-    this.themeMode = ThemeMode.system,
-    this.accentTheme = AccentTheme.indigo,
+    this.themeMode = ThemeMode.light,
+    this.accentTheme = AppAccent.pink,
     this.fontStyle = AppFontStyle.modern,
     this.taskDensity = TaskDensity.comfortable,
     this.defaultLandingPage = 0,
@@ -17,7 +17,7 @@ class UserPrefs {
   });
 
   final ThemeMode themeMode;
-  final AccentTheme accentTheme;
+  final AppAccent accentTheme;
   final AppFontStyle fontStyle;
   final TaskDensity taskDensity;
   final int defaultLandingPage; // nav index
@@ -26,7 +26,7 @@ class UserPrefs {
 
   UserPrefs copyWith({
     ThemeMode? themeMode,
-    AccentTheme? accentTheme,
+    AppAccent? accentTheme,
     AppFontStyle? fontStyle,
     TaskDensity? taskDensity,
     int? defaultLandingPage,
