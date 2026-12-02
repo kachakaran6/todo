@@ -274,22 +274,26 @@ class _MatrixScreenState extends ConsumerState<MatrixScreen> {
     const buckets = MatrixBucket.values;
     return Column(
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: _buildQuadrantCell(buckets[0], snap.doFirst)),
-            const SizedBox(width: AppTokens.s3),
-            Expanded(child: _buildQuadrantCell(buckets[1], snap.schedule)),
-          ],
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _buildQuadrantCell(buckets[0], snap.doFirst)),
+              const SizedBox(width: AppTokens.s3),
+              Expanded(child: _buildQuadrantCell(buckets[1], snap.schedule)),
+            ],
+          ),
         ),
         const SizedBox(height: AppTokens.s3),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: _buildQuadrantCell(buckets[2], snap.delegate)),
-            const SizedBox(width: AppTokens.s3),
-            Expanded(child: _buildQuadrantCell(buckets[3], snap.someday)),
-          ],
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _buildQuadrantCell(buckets[2], snap.delegate)),
+              const SizedBox(width: AppTokens.s3),
+              Expanded(child: _buildQuadrantCell(buckets[3], snap.someday)),
+            ],
+          ),
         ),
       ],
     );
@@ -306,12 +310,15 @@ class _MatrixScreenState extends ConsumerState<MatrixScreen> {
       onAcceptWithDetails: (details) => _moveTaskToBucket(details.data, bucket),
       builder: (context, candidates, _) {
         final isHovering = candidates.isNotEmpty;
-        return TmCard(
-          elevated: isHovering,
-          padding: const EdgeInsets.all(AppTokens.s3),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        return ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 156),
+          child: TmCard(
+            elevated: isHovering,
+            padding: const EdgeInsets.all(AppTokens.s3),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
               InkWell(
                 onTap: () => setState(
                   () => _selectedView = _bucketToQuadrantNum(bucket),
@@ -434,8 +441,9 @@ class _MatrixScreenState extends ConsumerState<MatrixScreen> {
                       ),
                     ),
                   ),
+                ],
               ],
-            ],
+            ),
           ),
         );
       },
