@@ -12,6 +12,7 @@ import '../../features/all_tasks/presentation/screens/all_tasks_screen.dart';
 import '../../features/completed/presentation/screens/completed_screen.dart';
 import '../../features/tasks/presentation/screens/task_detail_screen.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
+import '../../features/settings/presentation/screens/our_apps_screen.dart';
 import '../../features/settings/presentation/screens/design_gallery_screen.dart';
 import '../../features/onboarding/presentation/screens/onboarding_screen.dart';
 import '../../features/widgets/presentation/screens/widget_configuration_screen.dart';
@@ -188,6 +189,12 @@ final router = GoRouter(
       path: '/settings',
       name: 'settings',
       builder: (context, state) => const SettingsScreen(),
+    ),
+
+    GoRoute(
+      path: '/settings/our-apps',
+      name: 'our_apps',
+      builder: (context, state) => const OurAppsScreen(),
     ),
 
     GoRoute(

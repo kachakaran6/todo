@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/services/ecosystem_service.dart';
 import '../../../../core/services/play_store_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
@@ -344,7 +345,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ],
 
           // About
-          if (_matches('about version privacy feedback')) ...[
+          if (_matches('about version privacy feedback our apps share rate samyukt')) ...[
             const TmSectionHeader(
               title: 'About',
               padding: EdgeInsets.only(bottom: AppTokens.s2),
@@ -353,11 +354,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               padding: EdgeInsets.zero,
               child: Column(
                 children: [
+                  FutureBuilder<AppMetadata>(
+                    future: EcosystemService.getAppMetadata(),
+                    builder: (context, snap) {
+                      final meta = snap.data ?? EcosystemService.fallbackMetadata;
+                      return TmListRow(
+                        title: meta.appName,
+                        subtitle: meta.formattedVersion,
+                        leading: Icon(Icons.info_outline_rounded,
+                            size: 20, color: tm.mutedFg),
+                      );
+                    },
+                  ),
+                  const Divider(),
                   TmListRow(
-                    title: 'TaskMitra',
-                    subtitle: 'Version 1.0.0+9 · ${_themeLabel(prefs.themeMode)}',
-                    leading: Icon(Icons.info_outline_rounded,
+                    title: 'Our apps',
+                    subtitle: 'More apps by Samyukt',
+                    leading: Icon(Icons.apps_rounded,
                         size: 20, color: tm.mutedFg),
+                    showChevron: true,
+                    onTap: () => context.push('/settings/our-apps'),
+                  ),
+                  const Divider(),
+                  TmListRow(
+                    title: 'Share this app',
+                    subtitle: 'Send a link to friends',
+                    leading: Icon(Icons.share_outlined,
+                        size: 20, color: tm.mutedFg),
+                    showChevron: true,
+                    onTap: () => EcosystemService.shareApp(),
+                  ),
+                  const Divider(),
+                  TmListRow(
+                    title: 'Rate now',
+                    subtitle: 'Open Google Play listing',
+                    leading: Icon(Icons.star_outline_rounded,
+                        size: 20, color: tm.mutedFg),
+                    showChevron: true,
+                    onTap: () => PlayStoreService.openRateNow(),
                   ),
                   const Divider(),
                   TmListRow(
@@ -366,16 +400,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     leading: Icon(Icons.lock_outline_rounded,
                         size: 20, color: tm.mutedFg),
                   ),
-                  const Divider(),
-                  TmListRow(
-                    title: 'Send feedback',
-                    subtitle: 'Rate or review on Google Play',
-                    leading: Icon(Icons.star_outline_rounded,
-                        size: 20, color: tm.mutedFg),
-                    showChevron: true,
-                    onTap: () => PlayStoreService.requestReview(),
-                  ),
                 ],
+              ),
+            ),
+            const SizedBox(height: AppTokens.s4),
+            Center(
+              child: InkWell(
+                onTap: () => EcosystemService.openUrl('https://samyukt.pro'),
+                borderRadius: BorderRadius.circular(AppTokens.rSm),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.s3,
+                    vertical: AppTokens.s3,
+                  ),
+                  child: Text(
+                    'Made with care by Samyukt',
+                    style: tt.bodySmall?.copyWith(
+                      color: tm.mutedFg,
+                      decoration: TextDecoration.underline,
+                      decorationColor: tm.mutedFg,
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
