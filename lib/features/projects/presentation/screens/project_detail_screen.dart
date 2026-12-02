@@ -69,6 +69,67 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
             onPressed: () =>
                 showQuickAdd(context, initialProjectId: widget.projectId),
           ),
+          if (project != null)
+            PopupMenuButton<String>(
+              tooltip: 'Project options',
+              icon: const Icon(Icons.more_horiz_rounded),
+              onSelected: (v) async {
+                if (v == 'archive') {
+                  await ref
+                      .read(projectRepositoryProvider)
+                      .archiveProject(widget.projectId);
+                  if (mounted) {
+                    context.pop();
+                    showTmSnack(context, 'Project archived');
+                  }
+                } else if (v == 'delete') {
+                  final confirm = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Delete project?'),
+                      content: Text(
+                        'Delete "${project.name}"? Tasks inside will move to Inbox.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(ctx).pop(false),
+                          child: const Text('Cancel'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(ctx).pop(true),
+                          child: Text(
+                            'Delete',
+                            style: TextStyle(color: tm.destructive),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirm == true) {
+                    await ref
+                        .read(projectRepositoryProvider)
+                        .deleteProject(widget.projectId);
+                    if (mounted) {
+                      context.pop();
+                      showTmSnack(context, 'Project deleted');
+                    }
+                  }
+                }
+              },
+              itemBuilder: (_) => [
+                const PopupMenuItem(
+                  value: 'archive',
+                  child: Text('Archive'),
+                ),
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Text(
+                    'Delete',
+                    style: TextStyle(color: tm.destructive),
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
       body: tasksAsync.when(
