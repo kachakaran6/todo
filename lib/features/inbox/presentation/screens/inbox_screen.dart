@@ -318,7 +318,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          SliverAppBar.large(
+          SliverAppBar(
+            pinned: true,
+            toolbarHeight: 60,
+            titleSpacing: AppTokens.s4,
             title: _isMultiSelect
                 ? Text('${_selectedIds.length} selected')
                 : Column(

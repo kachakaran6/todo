@@ -198,7 +198,10 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          SliverAppBar.large(
+          SliverAppBar(
+            pinned: true,
+            toolbarHeight: 60,
+            titleSpacing: AppTokens.s4,
             title: const Text('Projects'),
             actions: [
               IconButton(

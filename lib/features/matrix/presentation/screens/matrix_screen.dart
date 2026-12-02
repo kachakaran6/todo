@@ -145,7 +145,10 @@ class _MatrixScreenState extends ConsumerState<MatrixScreen> {
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          SliverAppBar.large(
+          SliverAppBar(
+            pinned: true,
+            toolbarHeight: 60,
+            titleSpacing: AppTokens.s4,
             title: const Text('Priorities'),
             actions: [
               IconButton(

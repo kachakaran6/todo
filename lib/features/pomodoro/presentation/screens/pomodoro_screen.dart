@@ -150,7 +150,10 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          SliverAppBar.large(
+          SliverAppBar(
+            pinned: true,
+            toolbarHeight: 60,
+            titleSpacing: AppTokens.s4,
             title: const Text('Focus'),
             actions: [
               PopupMenuButton<String>(
