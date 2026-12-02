@@ -28,6 +28,7 @@ part 'database.g.dart';
     Reminders,
     Habits,
     HabitLogs,
+    FocusSessions,
   ],
   daos: [
     TasksDao,
@@ -40,12 +41,13 @@ class AppDatabase extends _$AppDatabase {
       : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (Migrator m) async {
           await m.createAll();
+          await _createIndexes();
           // Seed default smart lists
           await _seedDefaultSmartLists();
         },
@@ -60,6 +62,14 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(habits);
             await m.createTable(habitLogs);
           }
+          if (from < 4) {
+            await m.addColumn(tasks, tasks.urgentOverride);
+            await m.addColumn(tasks, tasks.importantOverride);
+            await m.addColumn(tasks, tasks.focusSessions);
+            await m.addColumn(tasks, tasks.remindAt);
+            await m.createTable(focusSessions);
+            await _createIndexes();
+          }
         },
         beforeOpen: (details) async {
           // Enable foreign key support
@@ -70,6 +80,18 @@ class AppDatabase extends _$AppDatabase {
           await customStatement('PRAGMA synchronous = NORMAL');
         },
       );
+
+  Future<void> _createIndexes() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_tasks_status_due ON tasks (is_deleted, is_completed, due_date)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_tasks_project_status_order ON tasks (project_id, is_deleted, is_completed, sort_order)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_tasks_status_completed ON tasks (is_deleted, is_completed, completed_at)',
+    );
+  }
 
   /// Seed built-in smart lists that ship by default.
   Future<void> _seedDefaultSmartLists() async {

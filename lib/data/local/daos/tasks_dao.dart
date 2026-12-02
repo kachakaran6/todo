@@ -18,7 +18,8 @@ class TasksDao extends DatabaseAccessor<AppDatabase> with _$TasksDaoMixin {
   /// Watch a single task by ID.
   Stream<Task?> watchTask(String id) {
     return (select(tasks)..where((t) => t.id.equals(id)))
-        .watchSingleOrNull();
+        .watchSingleOrNull()
+        .distinct();
   }
 
   /// Fetch a single task by ID.
@@ -46,7 +47,8 @@ class TasksDao extends DatabaseAccessor<AppDatabase> with _$TasksDaoMixin {
             (t) => OrderingTerm.asc(t.sortOrder),
             (t) => OrderingTerm.asc(t.createdAt),
           ]))
-        .watch();
+        .watch()
+        .distinct();
   }
 
   // ──────────────────────────────────────────────────────────────────────────

@@ -30,6 +30,12 @@ class Tasks extends Table {
   // Ordering
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
 
+  // Matrix overrides & Focus tracking (v4)
+  BoolColumn get urgentOverride => boolean().nullable()();
+  BoolColumn get importantOverride => boolean().nullable()();
+  IntColumn get focusSessions => integer().withDefault(const Constant(0))();
+  DateTimeColumn get remindAt => dateTime().nullable()();
+
   // Soft delete / archive
   BoolColumn get isArchived => boolean().withDefault(const Constant(false))();
   BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
@@ -201,6 +207,20 @@ class HabitLogs extends Table {
   DateTimeColumn get date => dateTime()(); // Truncated to day
   IntColumn get count => integer().withDefault(const Constant(0))();
   BoolColumn get isCompleted => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Completed or in-progress Focus / Pomodoro sessions (v4).
+class FocusSessions extends Table {
+  TextColumn get id => text()();
+  TextColumn get taskId => text().nullable().references(Tasks, #id)();
+  TextColumn get kind => text()(); // focus | short | long | stopwatch
+  DateTimeColumn get startedAt => dateTime()();
+  DateTimeColumn get endedAt => dateTime()();
+  IntColumn get plannedSeconds => integer()();
+  BoolColumn get completed => boolean().withDefault(const Constant(true))();
 
   @override
   Set<Column> get primaryKey => {id};

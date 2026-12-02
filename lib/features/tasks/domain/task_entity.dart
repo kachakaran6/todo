@@ -35,6 +35,10 @@ class TaskEntity extends Equatable {
   String? get projectId => task.projectId;
   TaskPriority get priority => TaskPriority.fromValue(task.priority);
   int? get estimatedMinutes => task.estimatedMinutes;
+  bool? get urgentOverride => task.urgentOverride;
+  bool? get importantOverride => task.importantOverride;
+  int get focusSessions => task.focusSessions;
+  DateTime? get remindAt => task.remindAt;
   DateTime get createdAt => task.createdAt;
   DateTime get updatedAt => task.updatedAt;
 
