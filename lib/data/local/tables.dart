@@ -226,3 +226,112 @@ class FocusSessions extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Mitra Intelligence: Recorded meetings (v5).
+class Meetings extends Table {
+  TextColumn get id => text()();
+  TextColumn get projectId => text().nullable().references(Projects, #id)();
+  TextColumn get title => text()();
+  TextColumn get preferredNotesLanguage =>
+      text().withDefault(const Constant('en'))(); // en | hi | gu
+  TextColumn get detectedLanguagesJson =>
+      text().withDefault(const Constant('[]'))();
+  TextColumn get status => text().withDefault(
+      const Constant('recording'))(); // recording | paused | processing | completed | interrupted
+  DateTimeColumn get startedAt => dateTime()();
+  DateTimeColumn get endedAt => dateTime().nullable()();
+  IntColumn get durationSeconds => integer().withDefault(const Constant(0))();
+  TextColumn get executiveSummary => text().nullable()();
+  TextColumn get audioDirectoryPath => text().nullable()();
+  TextColumn get speakerMapJson =>
+      text().withDefault(const Constant('{}'))(); // {"Speaker 1": "Karan"}
+  BoolColumn get consentConfirmed =>
+      boolean().withDefault(const Constant(false))();
+  IntColumn get retentionDays => integer().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Mitra Intelligence: Incremental audio chunks for crash-safe long meetings (v5).
+class MeetingChunks extends Table {
+  TextColumn get id => text()();
+  TextColumn get meetingId => text().references(Meetings, #id)();
+  IntColumn get sequenceNumber => integer()();
+  TextColumn get filePath => text()();
+  IntColumn get startOffsetSeconds => integer().withDefault(const Constant(0))();
+  IntColumn get endOffsetSeconds => integer().withDefault(const Constant(0))();
+  IntColumn get durationSeconds => integer().withDefault(const Constant(0))();
+  TextColumn get processingStatus => text().withDefault(
+      const Constant('pending'))(); // pending | processing | completed | failed
+  IntColumn get retryCount => integer().withDefault(const Constant(0))();
+  TextColumn get errorMessage => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Mitra Intelligence: Incremental transcript segments (v5).
+class MeetingTranscriptSegments extends Table {
+  TextColumn get id => text()();
+  TextColumn get meetingId => text().references(Meetings, #id)();
+  TextColumn get chunkId => text().nullable().references(MeetingChunks, #id)();
+  IntColumn get sequenceNumber => integer()();
+  TextColumn get speakerId =>
+      text().withDefault(const Constant('Speaker 1'))();
+  IntColumn get startTimeSeconds => integer().withDefault(const Constant(0))();
+  IntColumn get endTimeSeconds => integer().withDefault(const Constant(0))();
+  TextColumn get originalText => text()();
+  TextColumn get detectedLanguage =>
+      text().withDefault(const Constant('en'))(); // gu | hi | en | gujlish | hinglish | gu_hi
+  TextColumn get processingStatus =>
+      text().withDefault(const Constant('completed'))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Mitra Intelligence: Structured AI notes (v5).
+class MeetingNotes extends Table {
+  TextColumn get id => text()();
+  TextColumn get meetingId => text().references(Meetings, #id)();
+  TextColumn get category => text()(); // discussion | decision | idea | deadline | question | announcement
+  TextColumn get content => text()();
+  TextColumn get importance =>
+      text().withDefault(const Constant('normal'))(); // normal | high
+  TextColumn get sourceSegmentIdsJson =>
+      text().withDefault(const Constant('[]'))();
+  TextColumn get historyJson => text().withDefault(const Constant('[]'))();
+  BoolColumn get isEdited => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Mitra Intelligence: Extracted action items linked to DoIt tasks (v5).
+class MeetingActionItems extends Table {
+  TextColumn get id => text()();
+  TextColumn get meetingId => text().references(Meetings, #id)();
+  TextColumn get taskId => text().nullable().references(Tasks, #id)();
+  TextColumn get title => text()();
+  TextColumn get description => text().nullable()();
+  TextColumn get assignee => text().nullable()();
+  DateTimeColumn get dueDate => dateTime().nullable()();
+  TextColumn get dueDateText => text().nullable()();
+  TextColumn get status => text().withDefault(
+      const Constant('pending_confirmation'))(); // pending_confirmation | approved | dismissed
+  TextColumn get sourceSegmentIdsJson =>
+      text().withDefault(const Constant('[]'))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+

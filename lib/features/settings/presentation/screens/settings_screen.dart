@@ -368,6 +368,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   const Divider(),
                   TmListRow(
+                    title: 'Mitra Intelligence',
+                    subtitle: 'AI meeting recorder, multilingual notes & tasks',
+                    leading: Icon(Icons.mic_none_rounded,
+                        size: 20, color: tm.mutedFg),
+                    showChevron: true,
+                    onTap: () => context.push('/mitra'),
+                  ),
+                  const Divider(),
+                  TmListRow(
                     title: 'Our apps',
                     subtitle: 'More apps by Samyukt',
                     leading: Icon(Icons.apps_rounded,

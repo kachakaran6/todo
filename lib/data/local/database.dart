@@ -29,6 +29,11 @@ part 'database.g.dart';
     Habits,
     HabitLogs,
     FocusSessions,
+    Meetings,
+    MeetingChunks,
+    MeetingTranscriptSegments,
+    MeetingNotes,
+    MeetingActionItems,
   ],
   daos: [
     TasksDao,
@@ -41,13 +46,14 @@ class AppDatabase extends _$AppDatabase {
       : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (Migrator m) async {
           await m.createAll();
           await _createIndexes();
+          await _createMitraIndexes();
           // Seed default smart lists
           await _seedDefaultSmartLists();
         },
@@ -70,6 +76,14 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(focusSessions);
             await _createIndexes();
           }
+          if (from < 5) {
+            await m.createTable(meetings);
+            await m.createTable(meetingChunks);
+            await m.createTable(meetingTranscriptSegments);
+            await m.createTable(meetingNotes);
+            await m.createTable(meetingActionItems);
+            await _createMitraIndexes();
+          }
         },
         beforeOpen: (details) async {
           // Enable foreign key support
@@ -90,6 +104,24 @@ class AppDatabase extends _$AppDatabase {
     );
     await customStatement(
       'CREATE INDEX IF NOT EXISTS idx_tasks_status_completed ON tasks (is_deleted, is_completed, completed_at)',
+    );
+  }
+
+  Future<void> _createMitraIndexes() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_meetings_started ON meetings (started_at DESC)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_meeting_chunks_meeting_seq ON meeting_chunks (meeting_id, sequence_number)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_meeting_segments_meeting_seq ON meeting_transcript_segments (meeting_id, sequence_number)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_meeting_notes_meeting_cat ON meeting_notes (meeting_id, category)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_meeting_actions_meeting_status ON meeting_action_items (meeting_id, status)',
     );
   }
 

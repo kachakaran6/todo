@@ -390,6 +390,11 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                     });
                   },
                 ),
+                IconButton(
+                  icon: const Icon(Icons.mic_none_rounded),
+                  tooltip: 'Mitra Intelligence',
+                  onPressed: () => context.push('/mitra'),
+                ),
                 PopupMenuButton<String>(
                   tooltip: 'More options',
                   icon: const Icon(Icons.more_horiz_rounded),

@@ -1,0 +1,6 @@
+Introducing Mitra Intelligence — your offline-first AI meeting assistant in TaskMitra:
+• Continuous meeting recording with background service & crash recovery
+• Multilingual support: English, Hindi, Gujarati, Gujlish & Hinglish
+• Live AI notes: decisions, action items, deadlines, ideas & open questions
+• Convert detected action items directly into TaskMitra tasks
+• 100% free local AI (optional self-hosted Whisper & Ollama) — zero paid APIs

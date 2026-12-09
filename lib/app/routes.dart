@@ -19,6 +19,9 @@ import '../../features/widgets/presentation/screens/widget_configuration_screen.
 import '../../features/widgets/presentation/screens/widget_diagnostics_screen.dart';
 import '../../features/widgets/application/widget_action_resolver.dart';
 import '../../features/widgets/application/widget_diagnostics_service.dart';
+import '../../features/mitra/presentation/screens/mitra_dashboard_screen.dart';
+import '../../features/mitra/presentation/screens/mitra_recording_screen.dart';
+import '../../features/mitra/presentation/screens/mitra_report_screen.dart';
 import 'shell.dart';
 
 /// All GoRouter route definitions for Orbit Todo.
@@ -213,6 +216,26 @@ final router = GoRouter(
       path: '/onboarding',
       name: 'onboarding',
       builder: (context, state) => const OnboardingScreen(),
+    ),
+
+    GoRoute(
+      path: '/mitra',
+      name: 'mitra_dashboard',
+      builder: (context, state) => const MitraDashboardScreen(),
+    ),
+
+    GoRoute(
+      path: '/mitra/record',
+      name: 'mitra_record',
+      builder: (context, state) => const MitraRecordingScreen(),
+    ),
+
+    GoRoute(
+      path: '/mitra/meeting/:id',
+      name: 'mitra_report',
+      builder: (context, state) => MitraReportScreen(
+        meetingId: state.pathParameters['id']!,
+      ),
     ),
     if (kDebugMode)
       GoRoute(
