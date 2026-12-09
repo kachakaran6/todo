@@ -19,7 +19,7 @@ class MitraRecordingScreen extends ConsumerStatefulWidget {
 }
 
 class _MitraRecordingScreenState extends ConsumerState<MitraRecordingScreen> {
-  final List<double> _waveform = List.filled(28, 0.08);
+  final List<double> _waveform = List.filled(28, 0.08, growable: true);
   final _liveInputCtrl = TextEditingController();
   int _selectedTab = 0; // 0 = Live Notes, 1 = Live Transcript
   _LiveFilter _filter = _LiveFilter.all;
