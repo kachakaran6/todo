@@ -101,6 +101,14 @@ class _MitraRecordingScreenState extends ConsumerState<MitraRecordingScreen> {
     final cs = context.cs;
     final tt = context.tt;
 
+    ref.listen<MitraSessionState>(mitraSessionProvider, (prev, next) {
+      if (!mounted) return;
+      setState(() {
+        _waveform.removeAt(0);
+        _waveform.add(next.isPaused ? 0.05 : next.amplitude.clamp(0.06, 1.0));
+      });
+    });
+
     final session = ref.watch(mitraSessionProvider);
     final meetingId = session.activeMeetingId;
 
@@ -116,10 +124,6 @@ class _MitraRecordingScreenState extends ConsumerState<MitraRecordingScreen> {
         ),
       );
     }
-
-    // Push latest amplitude sample into rolling waveform
-    _waveform.removeAt(0);
-    _waveform.add(session.isPaused ? 0.05 : session.amplitude.clamp(0.06, 1.0));
 
     final meeting = ref.watch(meetingProvider(meetingId)).valueOrNull;
     final segments =
@@ -341,12 +345,21 @@ class _MitraRecordingScreenState extends ConsumerState<MitraRecordingScreen> {
             ] else ...[
               Expanded(
                 child: segments.isEmpty
-                    ? const Center(
-                        child: TmEmptyState(
-                          icon: Icons.subtitles_outlined,
-                          title: 'Listening for speech...',
-                          subtitle:
-                              'Transcript segments will appear here continuously in their original language (Gujarati, Hindi, English, Gujlish, Hinglish).',
+                    ? LayoutBuilder(
+                        builder: (context, constraints) => SingleChildScrollView(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: constraints.maxHeight,
+                            ),
+                            child: const Center(
+                              child: TmEmptyState(
+                                icon: Icons.subtitles_outlined,
+                                title: 'Listening for speech...',
+                                subtitle:
+                                    'Transcript segments will appear here continuously in their original language (Gujarati, Hindi, English, Gujlish, Hinglish).',
+                              ),
+                            ),
+                          ),
                         ),
                       )
                     : ListView.builder(
@@ -497,12 +510,19 @@ class _LiveNotesView extends StatelessWidget {
         filter == _LiveFilter.all || filter == _LiveFilter.tasks;
 
     if (filteredNotes.isEmpty && (!showActions || actions.isEmpty)) {
-      return const Center(
-        child: TmEmptyState(
-          icon: Icons.auto_awesome_outlined,
-          title: 'Live AI Notes',
-          subtitle:
-              'Discussion points, tasks, decisions, deadlines, and questions will organize here automatically as the meeting progresses.',
+      return LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: const Center(
+              child: TmEmptyState(
+                icon: Icons.auto_awesome_outlined,
+                title: 'Live AI Notes',
+                subtitle:
+                    'Discussion points, tasks, decisions, deadlines, and questions will organize here automatically as the meeting progresses.',
+              ),
+            ),
+          ),
         ),
       );
     }

@@ -36,42 +36,49 @@ class _MitraReportScreenState extends ConsumerState<MitraReportScreen> {
 
     await showTmSheet<void>(
       context: context,
-      builder: (ctx) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Edit Meeting Report', style: ctx.tt.titleLarge),
-          const SizedBox(height: AppTokens.s3),
-          TextField(
-            controller: titleCtrl,
-            decoration: const InputDecoration(labelText: 'Meeting Title'),
-          ),
-          const SizedBox(height: AppTokens.s2),
-          TextField(
-            controller: summaryCtrl,
-            maxLines: 4,
-            decoration: const InputDecoration(labelText: 'Executive Summary'),
-          ),
-          const SizedBox(height: AppTokens.s3),
-          SizedBox(
-            width: double.infinity,
-            child: TmButton(
-              label: 'Save Changes',
-              onPressed: () async {
-                await ref.read(mitraRepositoryProvider).updateMeeting(
-                      meetingId: meeting.id,
-                      title: titleCtrl.text.trim().isEmpty
-                          ? meeting.title
-                          : titleCtrl.text.trim(),
-                      executiveSummary: summaryCtrl.text.trim(),
-                    );
-                if (ctx.mounted) Navigator.of(ctx).pop();
-                if (mounted) showTmSnack(context, 'Report updated');
-              },
+      builder: (ctx) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AppTokens.s4,
+          0,
+          AppTokens.s4,
+          AppTokens.s4,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Edit Meeting Report', style: ctx.tt.titleLarge),
+            const SizedBox(height: AppTokens.s3),
+            TextField(
+              controller: titleCtrl,
+              decoration: const InputDecoration(labelText: 'Meeting Title'),
             ),
-          ),
-          const SizedBox(height: AppTokens.s2),
-        ],
+            const SizedBox(height: AppTokens.s2),
+            TextField(
+              controller: summaryCtrl,
+              maxLines: 4,
+              decoration: const InputDecoration(labelText: 'Executive Summary'),
+            ),
+            const SizedBox(height: AppTokens.s3),
+            SizedBox(
+              width: double.infinity,
+              child: TmButton(
+                label: 'Save Changes',
+                onPressed: () async {
+                  await ref.read(mitraRepositoryProvider).updateMeeting(
+                        meetingId: meeting.id,
+                        title: titleCtrl.text.trim().isEmpty
+                            ? meeting.title
+                            : titleCtrl.text.trim(),
+                        executiveSummary: summaryCtrl.text.trim(),
+                      );
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                  if (mounted) showTmSnack(context, 'Report updated');
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -92,103 +99,110 @@ class _MitraReportScreenState extends ConsumerState<MitraReportScreen> {
         builder: (ctx, setSheetState) {
           final tm = ctx.tm;
           final tt = ctx.tt;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Review & Create DoIt Task', style: tt.titleLarge),
-              const SizedBox(height: AppTokens.s1),
-              Text(
-                'Confirm details before adding to your task list.',
-                style: tt.bodySmall?.copyWith(color: tm.mutedFg),
-              ),
-              const SizedBox(height: AppTokens.s3),
-              TextField(
-                controller: titleCtrl,
-                decoration: const InputDecoration(labelText: 'Task Title'),
-              ),
-              const SizedBox(height: AppTokens.s2),
-              TextField(
-                controller: descCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(labelText: 'Description'),
-              ),
-              const SizedBox(height: AppTokens.s2),
-              Row(
-                children: [
-                  if (item.assignee != null)
-                    TmBadge(label: 'Assignee: ${item.assignee}'),
-                  const Spacer(),
-                  TextButton.icon(
-                    icon: const Icon(Icons.calendar_today_rounded, size: 16),
-                    label: Text(
-                      dueDate != null
-                          ? '${dueDate!.day}/${dueDate!.month}/${dueDate!.year}'
-                          : (item.dueDateText ?? 'Set Due Date'),
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.s4,
+              0,
+              AppTokens.s4,
+              AppTokens.s4,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Review & Create DoIt Task', style: tt.titleLarge),
+                const SizedBox(height: AppTokens.s1),
+                Text(
+                  'Confirm details before adding to your task list.',
+                  style: tt.bodySmall?.copyWith(color: tm.mutedFg),
+                ),
+                const SizedBox(height: AppTokens.s3),
+                TextField(
+                  controller: titleCtrl,
+                  decoration: const InputDecoration(labelText: 'Task Title'),
+                ),
+                const SizedBox(height: AppTokens.s2),
+                TextField(
+                  controller: descCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Description'),
+                ),
+                const SizedBox(height: AppTokens.s2),
+                Row(
+                  children: [
+                    if (item.assignee != null)
+                      TmBadge(label: 'Assignee: ${item.assignee}'),
+                    const Spacer(),
+                    TextButton.icon(
+                      icon: const Icon(Icons.calendar_today_rounded, size: 16),
+                      label: Text(
+                        dueDate != null
+                            ? '${dueDate!.day}/${dueDate!.month}/${dueDate!.year}'
+                            : (item.dueDateText ?? 'Set Due Date'),
+                      ),
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: ctx,
+                          initialDate: dueDate ?? DateTime.now(),
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2035),
+                        );
+                        if (picked != null) {
+                          setSheetState(() => dueDate = picked);
+                        }
+                      },
                     ),
+                  ],
+                ),
+                if (projects.where((p) => !p.isArchived).isNotEmpty) ...[
+                  const SizedBox(height: AppTokens.s2),
+                  Wrap(
+                    spacing: AppTokens.s2,
+                    children: [
+                      TmChip(
+                        label: 'Inbox',
+                        selected: projectId == null,
+                        onTap: () => setSheetState(() => projectId = null),
+                      ),
+                      for (final p in projects.where((p) => !p.isArchived))
+                        TmChip(
+                          label: p.name,
+                          selected: projectId == p.id,
+                          onTap: () => setSheetState(() => projectId = p.id),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: AppTokens.s3),
+                SizedBox(
+                  width: double.infinity,
+                  child: TmButton(
+                    label: 'Add to DoIt Tasks',
+                    icon: Icons.check_rounded,
                     onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: ctx,
-                        initialDate: dueDate ?? DateTime.now(),
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2035),
-                      );
-                      if (picked != null) {
-                        setSheetState(() => dueDate = picked);
+                      final taskId = await ref
+                          .read(mitraRepositoryProvider)
+                          .approveActionItemToTask(
+                            actionItemId: item.id,
+                            overrideTitle: titleCtrl.text,
+                            overrideDescription: descCtrl.text,
+                            overrideDueDate: dueDate,
+                            overrideProjectId: projectId,
+                          );
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                      if (mounted && taskId != null) {
+                        showTmSnack(
+                          context,
+                          'Task added to DoIt',
+                          actionLabel: 'View',
+                          onAction: () => context.push('/task/$taskId'),
+                        );
                       }
                     },
                   ),
-                ],
-              ),
-              if (projects.where((p) => !p.isArchived).isNotEmpty) ...[
-                const SizedBox(height: AppTokens.s2),
-                Wrap(
-                  spacing: AppTokens.s2,
-                  children: [
-                    TmChip(
-                      label: 'Inbox',
-                      selected: projectId == null,
-                      onTap: () => setSheetState(() => projectId = null),
-                    ),
-                    for (final p in projects.where((p) => !p.isArchived))
-                      TmChip(
-                        label: p.name,
-                        selected: projectId == p.id,
-                        onTap: () => setSheetState(() => projectId = p.id),
-                      ),
-                  ],
                 ),
               ],
-              const SizedBox(height: AppTokens.s3),
-              SizedBox(
-                width: double.infinity,
-                child: TmButton(
-                  label: 'Add to DoIt Tasks',
-                  icon: Icons.check_rounded,
-                  onPressed: () async {
-                    final taskId = await ref
-                        .read(mitraRepositoryProvider)
-                        .approveActionItemToTask(
-                          actionItemId: item.id,
-                          overrideTitle: titleCtrl.text,
-                          overrideDescription: descCtrl.text,
-                          overrideDueDate: dueDate,
-                          overrideProjectId: projectId,
-                        );
-                    if (ctx.mounted) Navigator.of(ctx).pop();
-                    if (mounted && taskId != null) {
-                      showTmSnack(
-                        context,
-                        'Task added to DoIt',
-                        actionLabel: 'View',
-                        onAction: () => context.push('/task/$taskId'),
-                      );
-                    }
-                  },
-                ),
-              ),
-              const SizedBox(height: AppTokens.s2),
-            ],
+            ),
           );
         },
       ),

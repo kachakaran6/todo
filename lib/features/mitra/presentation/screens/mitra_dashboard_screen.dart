@@ -61,108 +61,115 @@ class _MitraDashboardScreenState extends ConsumerState<MitraDashboardScreen> {
         builder: (ctx, setSheetState) {
           final tm = ctx.tm;
           final tt = ctx.tt;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Start Mitra Meeting', style: tt.titleLarge),
-              const SizedBox(height: AppTokens.s1),
-              Text(
-                'Continuous offline-first recording with free multilingual AI notes.',
-                style: tt.bodySmall?.copyWith(color: tm.mutedFg),
-              ),
-              const SizedBox(height: AppTokens.s3),
-              TextField(
-                controller: titleController,
-                decoration: const InputDecoration(
-                  labelText: 'Meeting title (optional)',
-                  hintText: 'e.g. Sprint Planning, Client Sync',
-                ),
-              ),
-              const SizedBox(height: AppTokens.s3),
-              Text('Preferred Final Notes Language', style: tt.labelLarge),
-              const SizedBox(height: AppTokens.s2),
-              TmSegmented<NotesLanguage>(
-                selected: selectedLang,
-                items: const [
-                  TmSegmentItem(value: NotesLanguage.en, label: 'English'),
-                  TmSegmentItem(value: NotesLanguage.hi, label: 'हिन्दी'),
-                  TmSegmentItem(value: NotesLanguage.gu, label: 'ગુજરાતી'),
-                ],
-                onChanged: (v) => setSheetState(() => selectedLang = v),
-              ),
-              if (projects.where((p) => !p.isArchived).isNotEmpty) ...[
-                const SizedBox(height: AppTokens.s3),
-                Text('Workspace / Project', style: tt.labelLarge),
-                const SizedBox(height: AppTokens.s2),
-                Wrap(
-                  spacing: AppTokens.s2,
-                  runSpacing: AppTokens.s2,
-                  children: [
-                    TmChip(
-                      label: 'None',
-                      selected: selectedProjectId == null,
-                      onTap: () =>
-                          setSheetState(() => selectedProjectId = null),
-                    ),
-                    for (final p in projects.where((p) => !p.isArchived))
-                      TmChip(
-                        label: p.name,
-                        selected: selectedProjectId == p.id,
-                        onTap: () =>
-                            setSheetState(() => selectedProjectId = p.id),
-                      ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: AppTokens.s3),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                value: consentChecked,
-                onChanged: (v) =>
-                    setSheetState(() => consentChecked = v ?? false),
-                title: Text(
-                  'Participants are aware & consent to local recording',
-                  style: tt.bodyMedium,
-                ),
-                subtitle: Text(
-                  'Audio stays on your device. Never sent to paid cloud APIs.',
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.s4,
+              0,
+              AppTokens.s4,
+              AppTokens.s4,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Start Mitra Meeting', style: tt.titleLarge),
+                const SizedBox(height: AppTokens.s1),
+                Text(
+                  'Continuous offline-first recording with free multilingual AI notes.',
                   style: tt.bodySmall?.copyWith(color: tm.mutedFg),
                 ),
-              ),
-              const SizedBox(height: AppTokens.s3),
-              SizedBox(
-                width: double.infinity,
-                child: TmButton(
-                  label: 'Start Recording',
-                  icon: Icons.mic_rounded,
-                  onPressed: consentChecked
-                      ? () async {
-                          Navigator.of(ctx).pop();
-                          final id = await ref
-                              .read(mitraSessionProvider.notifier)
-                              .startMeeting(
-                                title: titleController.text,
-                                projectId: selectedProjectId,
-                                preferredNotesLanguage: selectedLang,
-                                consentConfirmed: true,
-                              );
-                          if (id != null && mounted) {
-                            context.push('/mitra/record');
-                          } else if (mounted) {
-                            final err =
-                                ref.read(mitraSessionProvider).errorMessage;
-                            showTmSnack(
-                              context,
-                              err ?? 'Could not start recording',
-                            );
-                          }
-                        }
-                      : null,
+                const SizedBox(height: AppTokens.s3),
+                TextField(
+                  controller: titleController,
+                  decoration: const InputDecoration(
+                    labelText: 'Meeting title (optional)',
+                    hintText: 'e.g. Sprint Planning, Client Sync',
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppTokens.s2),
-            ],
+                const SizedBox(height: AppTokens.s3),
+                Text('Preferred Final Notes Language', style: tt.labelLarge),
+                const SizedBox(height: AppTokens.s2),
+                TmSegmented<NotesLanguage>(
+                  selected: selectedLang,
+                  items: const [
+                    TmSegmentItem(value: NotesLanguage.en, label: 'English'),
+                    TmSegmentItem(value: NotesLanguage.hi, label: 'हिन्दी'),
+                    TmSegmentItem(value: NotesLanguage.gu, label: 'ગુજરાતી'),
+                  ],
+                  onChanged: (v) => setSheetState(() => selectedLang = v),
+                ),
+                if (projects.where((p) => !p.isArchived).isNotEmpty) ...[
+                  const SizedBox(height: AppTokens.s3),
+                  Text('Workspace / Project', style: tt.labelLarge),
+                  const SizedBox(height: AppTokens.s2),
+                  Wrap(
+                    spacing: AppTokens.s2,
+                    runSpacing: AppTokens.s2,
+                    children: [
+                      TmChip(
+                        label: 'None',
+                        selected: selectedProjectId == null,
+                        onTap: () =>
+                            setSheetState(() => selectedProjectId = null),
+                      ),
+                      for (final p in projects.where((p) => !p.isArchived))
+                        TmChip(
+                          label: p.name,
+                          selected: selectedProjectId == p.id,
+                          onTap: () =>
+                              setSheetState(() => selectedProjectId = p.id),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: AppTokens.s3),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: consentChecked,
+                  onChanged: (v) =>
+                      setSheetState(() => consentChecked = v ?? false),
+                  title: Text(
+                    'Participants are aware & consent to local recording',
+                    style: tt.bodyMedium,
+                  ),
+                  subtitle: Text(
+                    'Audio stays on your device. Never sent to paid cloud APIs.',
+                    style: tt.bodySmall?.copyWith(color: tm.mutedFg),
+                  ),
+                ),
+                const SizedBox(height: AppTokens.s3),
+                SizedBox(
+                  width: double.infinity,
+                  child: TmButton(
+                    label: 'Start Recording',
+                    icon: Icons.mic_rounded,
+                    onPressed: consentChecked
+                        ? () async {
+                            Navigator.of(ctx).pop();
+                            final id = await ref
+                                .read(mitraSessionProvider.notifier)
+                                .startMeeting(
+                                  title: titleController.text,
+                                  projectId: selectedProjectId,
+                                  preferredNotesLanguage: selectedLang,
+                                  consentConfirmed: true,
+                                );
+                            if (id != null && mounted) {
+                              context.push('/mitra/record');
+                            } else if (mounted) {
+                              final err =
+                                  ref.read(mitraSessionProvider).errorMessage;
+                              showTmSnack(
+                                context,
+                                err ?? 'Could not start recording',
+                              );
+                            }
+                          }
+                        : null,
+                  ),
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -181,67 +188,74 @@ class _MitraDashboardScreenState extends ConsumerState<MitraDashboardScreen> {
       builder: (ctx) {
         final tm = ctx.tm;
         final tt = ctx.tt;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Free AI Engine Settings', style: tt.titleLarge),
-            const SizedBox(height: AppTokens.s1),
-            Text(
-              '100% Free Local Engine is always active. Optionally connect your own self-hosted whisper.cpp / faster-whisper or Ollama (Qwen2.5). Paid APIs are blocked.',
-              style: tt.bodySmall?.copyWith(color: tm.mutedFg),
-            ),
-            const SizedBox(height: AppTokens.s3),
-            TextField(
-              controller: whisperCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Self-Hosted Whisper URL (optional)',
-                hintText: 'http://192.168.1.10:8080/inference',
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppTokens.s4,
+            0,
+            AppTokens.s4,
+            AppTokens.s4,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Free AI Engine Settings', style: tt.titleLarge),
+              const SizedBox(height: AppTokens.s1),
+              Text(
+                '100% Free Local Engine is always active. Optionally connect your own self-hosted whisper.cpp / faster-whisper or Ollama (Qwen2.5). Paid APIs are blocked.',
+                style: tt.bodySmall?.copyWith(color: tm.mutedFg),
               ),
-            ),
-            const SizedBox(height: AppTokens.s2),
-            TextField(
-              controller: ollamaCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Self-Hosted Ollama URL (optional)',
-                hintText: 'http://192.168.1.10:11434',
+              const SizedBox(height: AppTokens.s3),
+              TextField(
+                controller: whisperCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Self-Hosted Whisper URL (optional)',
+                  hintText: 'http://192.168.1.10:8080/inference',
+                ),
               ),
-            ),
-            const SizedBox(height: AppTokens.s2),
-            TextField(
-              controller: modelCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Ollama Model',
-                hintText: 'qwen2.5:3b',
+              const SizedBox(height: AppTokens.s2),
+              TextField(
+                controller: ollamaCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Self-Hosted Ollama URL (optional)',
+                  hintText: 'http://192.168.1.10:11434',
+                ),
               ),
-            ),
-            const SizedBox(height: AppTokens.s3),
-            SizedBox(
-              width: double.infinity,
-              child: TmButton(
-                label: 'Save Free AI Config',
-                onPressed: () async {
-                  final ok = await ref
-                      .read(mitraAiConfigProvider.notifier)
-                      .updateConfig(
-                        whisperUrl: whisperCtrl.text,
-                        ollamaUrl: ollamaCtrl.text,
-                        ollamaModel: modelCtrl.text,
+              const SizedBox(height: AppTokens.s2),
+              TextField(
+                controller: modelCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Ollama Model',
+                  hintText: 'qwen2.5:3b',
+                ),
+              ),
+              const SizedBox(height: AppTokens.s3),
+              SizedBox(
+                width: double.infinity,
+                child: TmButton(
+                  label: 'Save Free AI Config',
+                  onPressed: () async {
+                    final ok = await ref
+                        .read(mitraAiConfigProvider.notifier)
+                        .updateConfig(
+                          whisperUrl: whisperCtrl.text,
+                          ollamaUrl: ollamaCtrl.text,
+                          ollamaModel: modelCtrl.text,
+                        );
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                    if (mounted) {
+                      showTmSnack(
+                        context,
+                        ok
+                            ? 'Mitra AI settings saved'
+                            : 'Blocked: Only free local or self-hosted endpoints are allowed.',
                       );
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                  if (mounted) {
-                    showTmSnack(
-                      context,
-                      ok
-                          ? 'Mitra AI settings saved'
-                          : 'Blocked: Only free local or self-hosted endpoints are allowed.',
-                    );
-                  }
-                },
+                    }
+                  },
+                ),
               ),
-            ),
-            const SizedBox(height: AppTokens.s2),
-          ],
+            ],
+          ),
         );
       },
     );
@@ -285,18 +299,35 @@ class _MitraDashboardScreenState extends ConsumerState<MitraDashboardScreen> {
           if (session.activeMeetingId != null) ...[
             TmCard(
               leadingStripeColor: cs.primary,
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.mic_rounded, color: cs.primary),
-                title: Text(
-                  'Meeting in progress (${session.formattedElapsed})',
-                  style: tt.titleMedium,
-                ),
-                subtitle: Text(session.processingStatusText),
-                trailing: TmButton(
-                  label: 'Open',
-                  onPressed: () => context.push('/mitra/record'),
-                ),
+              onTap: () => context.push('/mitra/record'),
+              child: Row(
+                children: [
+                  Icon(Icons.mic_rounded, color: cs.primary),
+                  const SizedBox(width: AppTokens.s3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Meeting in progress (${session.formattedElapsed})',
+                          style: tt.titleMedium,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          session.processingStatusText,
+                          style: tt.bodySmall?.copyWith(color: tm.mutedFg),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppTokens.s2),
+                  TmButton(
+                    label: 'Open',
+                    onPressed: () => context.push('/mitra/record'),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: AppTokens.s3),

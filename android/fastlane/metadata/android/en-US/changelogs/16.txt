@@ -1,0 +1,5 @@
+Mitra Intelligence stability & UI polish update:
+• Fixed live audio waveform rendering and bottom-sheet keyboard overflow
+• Improved active-meeting card layout and session recovery
+• Continuous offline-first meeting recording (English, Hindi, Gujarati, Gujlish, Hinglish)
+• Review & convert detected action items directly into TaskMitra tasks
