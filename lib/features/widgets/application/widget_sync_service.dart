@@ -61,6 +61,14 @@ class WidgetSyncService {
       await _methodChannel.invokeMethod('syncFocusService');
     } catch (_) {}
   }
+
+  /// Opens Android App Info / Battery settings so users can enable Autostart / Unrestricted battery.
+  Future<void> openAppSettings() async {
+    if (kIsWeb) return;
+    try {
+      await _methodChannel.invokeMethod('openAppSettings');
+    } catch (_) {}
+  }
 }
 
 final widgetSyncServiceProvider = Provider<WidgetSyncService>((ref) {

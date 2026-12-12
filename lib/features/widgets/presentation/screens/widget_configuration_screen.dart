@@ -6,6 +6,7 @@ import '../../../../core/constants/app_constants.dart';
 import '../../domain/widget_configuration.dart';
 import '../../domain/widget_snapshot_model.dart';
 import '../../application/widget_snapshot_service.dart';
+import '../../application/widget_sync_service.dart';
 import '../widgets/widget_preview_card.dart';
 
 /// Dedicated configuration screen for Orbit Todo home-screen widgets (PRD Section 8).
@@ -157,10 +158,11 @@ class _WidgetConfigurationScreenState extends ConsumerState<WidgetConfigurationS
               padding: const EdgeInsets.symmetric(vertical: AppConstants.space4),
             ),
             onPressed: () async {
+              await ref.read(widgetSyncServiceProvider).notifyWidgetsDataChanged();
               await ref.read(widgetSnapshotServiceProvider).rebuildAllSnapshots();
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Widget snapshots rebuilt and refreshed!')),
+                  const SnackBar(content: Text('All home screen widgets refreshed!')),
                 );
               }
             },
@@ -173,7 +175,86 @@ class _WidgetConfigurationScreenState extends ConsumerState<WidgetConfigurationS
             label: const Text('Open Widget Diagnostics Log'),
             onPressed: () => context.push('/settings/widget-diagnostics'),
           ),
+
+          const SizedBox(height: AppConstants.space6),
+          const Divider(),
+          const SizedBox(height: AppConstants.space3),
+
+          Text(
+            'WIDGET HELP & RELIABILITY',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colorScheme.primary,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.1,
+            ),
+          ),
+          const SizedBox(height: AppConstants.space3),
+
+          const _HelpCard(
+            title: 'How to add & customize widgets',
+            body:
+                '1. Long-press an empty area on your home screen and tap Widgets.\n'
+                '2. Scroll to TaskMitra and drag any of the 9 widgets (Quick Add, Today, Inbox, Focus, Priorities, Next Task, Project List, Upcoming, Progress).\n'
+                '3. Long-press a placed widget to resize it or tap its settings icon to change theme, Material You, opacity, density, or project.',
+          ),
+          const SizedBox(height: AppConstants.space3),
+          const _HelpCard(
+            title: 'Xiaomi / HyperOS / MIUI',
+            body:
+                '• Settings → Apps → Manage apps → TaskMitra → Enable Autostart.\n'
+                '• Battery saver → Choose "No restrictions".\n'
+                '• In Recents, long-press TaskMitra and tap the Lock icon so the system does not kill background widget updates.',
+          ),
+          const SizedBox(height: AppConstants.space3),
+          const _HelpCard(
+            title: 'Vivo / OriginOS / FuntouchOS',
+            body:
+                '• iManager → App manager → Autostart → Enable TaskMitra.\n'
+                '• Settings → Battery → Background power consumption management → TaskMitra → High background power usage.',
+          ),
+          const SizedBox(height: AppConstants.space3),
+          const _HelpCard(
+            title: 'Realme / Oppo (ColorOS) & Samsung (One UI)',
+            body:
+                '• Realme/Oppo: App Info → Battery usage → Allow background activity & Allow auto-launch.\n'
+                '• Samsung: App Info → Battery → Unrestricted (remove TaskMitra from Sleeping apps).',
+          ),
+          const SizedBox(height: AppConstants.space4),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.settings_applications_outlined),
+            label: const Text('Open TaskMitra App & Battery Settings'),
+            onPressed: () => ref.read(widgetSyncServiceProvider).openAppSettings(),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _HelpCard extends StatelessWidget {
+  const _HelpCard({required this.title, required this.body});
+
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(AppConstants.space4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: AppConstants.space2),
+            Text(body, style: theme.textTheme.bodySmall),
+          ],
+        ),
       ),
     );
   }

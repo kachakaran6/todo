@@ -58,6 +58,14 @@ class MainActivity : FlutterActivity() {
                         WidgetSyncBridge.refreshAllWidgets(this)
                         result.success(true)
                     }
+                    "openAppSettings" -> {
+                        val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", packageName, null)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }

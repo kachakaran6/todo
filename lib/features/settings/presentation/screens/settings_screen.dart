@@ -228,7 +228,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const Divider(),
                   TmListRow(
                     title: 'Home screen widgets',
-                    subtitle: 'Today, Quick add, Inbox, Focus',
+                    subtitle: '9 widgets, Quick Add, Focus & OEM help',
                     leading: Icon(Icons.widgets_outlined,
                         size: 20, color: tm.mutedFg),
                     showChevron: true,
