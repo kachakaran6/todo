@@ -61,6 +61,30 @@ class MitraRecorderErrorEvent extends MitraRecorderEvent {
   final String message;
 }
 
+class MitraTranscriptEvent extends MitraRecorderEvent {
+  const MitraTranscriptEvent({
+    required this.meetingId,
+    required this.text,
+    required this.elapsedSeconds,
+    this.isFinal = true,
+  });
+
+  final String meetingId;
+  final String text;
+  final int elapsedSeconds;
+  final bool isFinal;
+}
+
+class MitraSttStatusEvent extends MitraRecorderEvent {
+  const MitraSttStatusEvent({
+    required this.meetingId,
+    required this.status,
+  });
+
+  final String meetingId;
+  final String status;
+}
+
 /// Abstract audio recorder interface for continuous chunked recording.
 abstract class MitraAudioRecorder {
   Stream<MitraRecorderEvent> get events;
@@ -120,6 +144,22 @@ class PlatformMitraAudioRecorder implements MitraAudioRecorder {
             meetingId: meetingId,
             state: map['state'] as String? ?? 'stopped',
             elapsedSeconds: (map['elapsedSeconds'] as num?)?.toInt() ?? 0,
+          ),
+        'transcript' => MitraTranscriptEvent(
+            meetingId: meetingId,
+            text: map['text'] as String? ?? '',
+            elapsedSeconds: (map['elapsedSeconds'] as num?)?.toInt() ?? 0,
+            isFinal: true,
+          ),
+        'partial_transcript' => MitraTranscriptEvent(
+            meetingId: meetingId,
+            text: map['text'] as String? ?? '',
+            elapsedSeconds: (map['elapsedSeconds'] as num?)?.toInt() ?? 0,
+            isFinal: false,
+          ),
+        'stt_status' => MitraSttStatusEvent(
+            meetingId: meetingId,
+            status: map['status'] as String? ?? '',
           ),
         _ => MitraRecorderErrorEvent(
             meetingId: meetingId,

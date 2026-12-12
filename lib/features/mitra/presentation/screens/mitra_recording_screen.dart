@@ -249,6 +249,18 @@ class _MitraRecordingScreenState extends ConsumerState<MitraRecordingScreen> {
                           : session.processingStatusText,
                       style: tt.bodySmall?.copyWith(color: tm.mutedFg),
                     ),
+                    if (session.partialTranscript.isNotEmpty) ...[
+                      const SizedBox(height: AppTokens.s1),
+                      Text(
+                        '“${session.partialTranscript}”',
+                        style: tt.bodySmall?.copyWith(
+                          color: cs.primary,
+                          fontStyle: FontStyle.italic,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                     const SizedBox(height: AppTokens.s3),
                     Row(
                       children: [

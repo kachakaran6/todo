@@ -1,0 +1,4 @@
+Mitra Intelligence Live Speech-to-Text update:
+• Added built-in live Speech-to-Text directly inside the foreground meeting recorder (no external server or API key required)
+• Uses Android 13+ audio piping so continuous WAV recording and live transcription run together with zero mic conflicts
+• Real-time partial transcript preview and automatic AI note, decision, and task extraction while you speak

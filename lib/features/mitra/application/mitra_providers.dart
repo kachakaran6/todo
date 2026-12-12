@@ -125,6 +125,7 @@ class MitraSessionState {
     this.amplitude = 0.0,
     this.micReady = false,
     this.processingStatusText = 'Ready',
+    this.partialTranscript = '',
     this.errorMessage,
   });
 
@@ -136,6 +137,7 @@ class MitraSessionState {
   final double amplitude;
   final bool micReady;
   final String processingStatusText;
+  final String partialTranscript;
   final String? errorMessage;
 
   String get formattedElapsed {
@@ -158,6 +160,7 @@ class MitraSessionState {
     double? amplitude,
     bool? micReady,
     String? processingStatusText,
+    String? partialTranscript,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -171,6 +174,7 @@ class MitraSessionState {
       amplitude: amplitude ?? this.amplitude,
       micReady: micReady ?? this.micReady,
       processingStatusText: processingStatusText ?? this.processingStatusText,
+      partialTranscript: partialTranscript ?? this.partialTranscript,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -435,6 +439,25 @@ class MitraSessionController extends StateNotifier<MitraSessionState> {
               elapsedSeconds: event.elapsedSeconds,
             );
           }
+        }
+      case MitraTranscriptEvent():
+        if (event.meetingId == state.activeMeetingId) {
+          if (event.isFinal) {
+            state = state.copyWith(partialTranscript: '');
+            unawaited(addTranscriptText(
+              meetingId: event.meetingId,
+              text: event.text,
+              startTimeSeconds: event.elapsedSeconds,
+              endTimeSeconds: event.elapsedSeconds,
+            ));
+          } else {
+            state = state.copyWith(partialTranscript: event.text);
+          }
+        }
+      case MitraSttStatusEvent():
+        if (event.meetingId == state.activeMeetingId &&
+            event.status.trim().isNotEmpty) {
+          state = state.copyWith(processingStatusText: event.status);
         }
       case MitraRecorderErrorEvent():
         state = state.copyWith(errorMessage: event.message);
