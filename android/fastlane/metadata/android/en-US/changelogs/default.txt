@@ -1,7 +1,5 @@
-TaskMitra 1.3.3 — Quality & Workflow Fixes:
-• Added task assignee option in Quick Add & Task Details
-• Fixed duplicate Add Task button on first launch in Inbox
-• Fixed Do First quadrant move keeping tasks open in projects and movable across quadrants
-• Fixed Projects page & progress bars to follow your selected theme color
-• Fixed live syncing when scheduling tasks for tomorrow and viewing task details
-• Fixed Focus mode background sound continuing smoothly after the timer ends
+TaskMitra 1.3.4 — Mitra Meeting & Live Capture Fix:
+• Fixed microphone AudioRecord initialization across devices with MIC/VOICE_RECOGNITION/DEFAULT fallback
+• Fixed live Speech-to-Text pipe handling and added automatic fallback to direct STT when EXTRA_AUDIO_SOURCE is unsupported
+• Added locale fallback and automatic flushing of partial transcripts on silence, pause, or end meeting
+• Surfaced live recording errors cleanly in the Mitra recording screen

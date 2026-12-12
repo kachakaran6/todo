@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.4+19
+- **Mitra Audio Capture**: Added `AudioRecord` source fallback (`MIC` → `VOICE_RECOGNITION` → `DEFAULT`) in `MitraRecordingService` for reliable initialization across Android devices.
+- **Mitra Live Speech-to-Text**: Fixed `ParcelFileDescriptor` read-end cleanup after `SpeechRecognizer.startListening`, added automatic fallback to direct STT when `EXTRA_AUDIO_SOURCE` is rejected, added locale fallback, and flushed buffered partial transcripts on silence, pause, and end meeting.
+- **Mitra Recording UI**: Passed preferred meeting language (`en-IN`, `hi-IN`, `gu-IN`) to native STT and surfaced recording errors with an inline dismissible banner.
+
 ## 1.3.3+18
 - **Task Assignee**: Added an "Assign to" option in Quick Add and Task Details with recent assignee suggestions and metadata pills on task rows.
 - **Inbox First-Launch Polish**: Removed the duplicate "Add task" button from the Inbox empty state so only the bottom bar `+` action is shown.

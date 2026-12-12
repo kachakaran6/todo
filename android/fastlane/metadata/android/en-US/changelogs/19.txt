@@ -1,0 +1,5 @@
+TaskMitra 1.3.4 — Mitra Meeting & Live Capture Fix:
+• Fixed microphone AudioRecord initialization across devices with MIC/VOICE_RECOGNITION/DEFAULT fallback
+• Fixed live Speech-to-Text pipe handling and added automatic fallback to direct STT when EXTRA_AUDIO_SOURCE is unsupported
+• Added locale fallback and automatic flushing of partial transcripts on silence, pause, or end meeting
+• Surfaced live recording errors cleanly in the Mitra recording screen
