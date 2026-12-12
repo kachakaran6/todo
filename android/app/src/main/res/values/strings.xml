@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_quick_add_desc">Quickly add a task from your home screen with date, priority, project, or voice.</string>
+    <string name="widget_today_desc">Overdue and Today tasks with checkboxes, due times, and quick actions.</string>
+    <string name="widget_inbox_desc">Unsorted Inbox tasks with checkboxes and quick capture.</string>
+    <string name="widget_focus_desc">Live Pomodoro countdown timer synced with TaskMitra.</string>
+    <string name="widget_priorities_desc">Eisenhower 2x2 matrix quadrants with task counts and top items.</string>
+    <string name="widget_next_task_desc">Your single most important task right now with Done, Snooze, and Focus.</string>
+    <string name="widget_project_list_desc">Tasks from a chosen project with checkboxes and quick actions.</string>
+    <string name="widget_upcoming_desc">7-day agenda grouped by day.</string>
+    <string name="widget_progress_desc">Daily completion progress ring and current streak.</string>
+</resources>
