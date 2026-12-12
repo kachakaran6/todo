@@ -50,6 +50,14 @@ class MainActivity : FlutterActivity() {
                         WidgetSyncBridge.refreshAllWidgets(this)
                         result.success(true)
                     }
+                    "syncFocusService" -> {
+                        com.taskmitra.application.widget.FocusTimerService.dispatch(
+                            this,
+                            com.taskmitra.application.widget.FocusTimerService.ACTION_SYNC_FROM_APP
+                        )
+                        WidgetSyncBridge.refreshAllWidgets(this)
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }

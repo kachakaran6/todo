@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../../data/local/database.dart';
 import '../../settings/application/preferences_provider.dart';
 import '../../tasks/application/tasks_provider.dart';
+import '../../widgets/application/widget_sync_service.dart';
 import 'focus_audio_service.dart';
 
 enum FocusKind {
@@ -134,7 +135,11 @@ class FocusController extends Notifier<FocusState> {
 
   @override
   FocusState build() {
+    final syncSub = ref.read(widgetSyncServiceProvider).onFocusChanged.listen((_) {
+      reloadFromPrefs();
+    });
     ref.onDispose(() {
+      syncSub.cancel();
       _ticker?.cancel();
       displaySeconds.dispose();
     });
@@ -146,6 +151,21 @@ class FocusController extends Notifier<FocusState> {
     }
     Future.microtask(_loadTodayStats);
     return loaded;
+  }
+
+  Future<void> reloadFromPrefs() async {
+    await _prefs.reload();
+    final loaded = _restoreState();
+    state = loaded.copyWith(
+      todaySessions: state.todaySessions,
+      todayMinutes: state.todayMinutes,
+    );
+    displaySeconds.value = loaded.computeDisplaySeconds(DateTime.now());
+    if (loaded.status == FocusStatus.running) {
+      _startTicker();
+    } else {
+      _ticker?.cancel();
+    }
   }
 
   FocusState _restoreState() {
@@ -227,6 +247,7 @@ class FocusController extends Notifier<FocusState> {
     } else {
       _prefs.remove(_kTaskId);
     }
+    unawaited(ref.read(widgetSyncServiceProvider).syncFocusService());
   }
 
   void _startTicker() {

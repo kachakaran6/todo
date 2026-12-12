@@ -17,12 +17,18 @@ class WidgetSyncService {
   static const _eventChannel = EventChannel('com.taskmitra.application/widget_sync_events');
 
   StreamSubscription<dynamic>? _eventSub;
+  final StreamController<void> _focusChangedController = StreamController<void>.broadcast();
+
+  Stream<void> get onFocusChanged => _focusChangedController.stream;
 
   /// Starts listening for native widget mutations so Drift streams refresh in < 1s.
   void startListening() {
     if (_eventSub != null || kIsWeb) return;
     _eventSub = _eventChannel.receiveBroadcastStream().listen(
       (event) {
+        if (event is Map && event['type'] == 'focus_changed') {
+          _focusChangedController.add(null);
+        }
         markDatabaseTablesUpdated();
       },
       onError: (_) {},
@@ -32,6 +38,7 @@ class WidgetSyncService {
   void dispose() {
     _eventSub?.cancel();
     _eventSub = null;
+    _focusChangedController.close();
   }
 
   /// Marks Drift tables updated so all active watch*() streams re-query orbit_todo.db.
@@ -44,6 +51,14 @@ class WidgetSyncService {
     if (kIsWeb) return;
     try {
       await _methodChannel.invokeMethod('notifyDataChanged');
+    } catch (_) {}
+  }
+
+  /// Syncs the native FocusTimerService notification and Focus widgets with Flutter state.
+  Future<void> syncFocusService() async {
+    if (kIsWeb) return;
+    try {
+      await _methodChannel.invokeMethod('syncFocusService');
     } catch (_) {}
   }
 }
