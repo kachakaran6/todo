@@ -1,0 +1,5 @@
+TaskMitra 1.3.4 (Build 20) — Home Screen Widget Suite:
+• 9 interactive widgets: Quick Add, Today, Inbox, Focus Timer, Priorities 2x2, Next Task, Project List, Upcoming 7 Days, and Progress
+• Quick Add overlay with keyboard, Today/Tomorrow/Priority/Project chips, and voice capture
+• Live Focus countdown widget synced with notification and in-app Pomodoro
+• Scrollable task lists with checkboxes, 5s Undo, Edit mode, Wrapup theme + Material You, and OEM Widget Help

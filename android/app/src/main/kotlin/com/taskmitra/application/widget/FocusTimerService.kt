@@ -4,18 +4,19 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.IBinder
-import android.os.Looper
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
 import com.taskmitra.application.R
+import java.util.concurrent.TimeUnit
 
 data class FocusTimerSnapshot(
     val kind: Int, // 0=focus, 1=shortBreak, 2=longBreak, 3=stopwatch
@@ -58,104 +59,61 @@ data class FocusTimerSnapshot(
     }
 }
 
-class FocusTimerService : Service() {
+object FocusTimerService {
+    private const val FLUTTER_PREFS = "FlutterSharedPreferences"
+    private const val K_KIND = "flutter.focus_kind"
+    private const val K_STATUS = "flutter.focus_status"
+    private const val K_ENDS_AT = "flutter.focus_ends_at"
+    private const val K_STARTED_AT = "flutter.focus_started_at"
+    private const val K_PAUSED_REM = "flutter.focus_paused_remaining"
+    private const val K_TASK_ID = "flutter.focus_task_id"
+    private const val K_CYCLES = "flutter.focus_cycles"
 
-    companion object {
-        private const val FLUTTER_PREFS = "FlutterSharedPreferences"
-        private const val K_KIND = "flutter.focus_kind"
-        private const val K_STATUS = "flutter.focus_status"
-        private const val K_ENDS_AT = "flutter.focus_ends_at"
-        private const val K_STARTED_AT = "flutter.focus_started_at"
-        private const val K_PAUSED_REM = "flutter.focus_paused_remaining"
-        private const val K_TASK_ID = "flutter.focus_task_id"
-        private const val K_CYCLES = "flutter.focus_cycles"
+    private const val CHANNEL_ID = "taskmitra_focus_timer"
+    private const val NOTIF_ID = 4201
+    private const val FINISH_WORK_NAME = "taskmitra_focus_finish"
 
-        private const val CHANNEL_ID = "taskmitra_focus_timer"
-        private const val NOTIF_ID = 4201
+    const val ACTION_SYNC_FROM_APP = "com.taskmitra.application.widget.FOCUS_SYNC_FROM_APP"
 
-        const val ACTION_SYNC_FROM_APP = "com.taskmitra.application.widget.FOCUS_SYNC_FROM_APP"
+    fun readSnapshot(context: Context): FocusTimerSnapshot {
+        val prefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+        val kind = readLongCompat(prefs, K_KIND, 0L).toInt().coerceIn(0, 3)
+        var status = readLongCompat(prefs, K_STATUS, 0L).toInt().coerceIn(0, 3)
+        val endsAt = if (prefs.contains(K_ENDS_AT)) readLongCompat(prefs, K_ENDS_AT, 0L) else null
+        val startedAt = if (prefs.contains(K_STARTED_AT)) readLongCompat(prefs, K_STARTED_AT, 0L) else null
+        val defaultSec = when (kind) {
+            1 -> 5 * 60
+            2 -> 15 * 60
+            3 -> 0
+            else -> 25 * 60
+        }
+        val pausedRem = readLongCompat(prefs, K_PAUSED_REM, defaultSec.toLong()).toInt()
+        val taskId = prefs.getString(K_TASK_ID, null)
+        val cycles = readLongCompat(prefs, K_CYCLES, 0L).toInt().coerceIn(0, 3)
 
-        fun readSnapshot(context: Context): FocusTimerSnapshot {
-            val prefs = context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
-            val kind = readLongCompat(prefs, K_KIND, 0L).toInt().coerceIn(0, 3)
-            var status = readLongCompat(prefs, K_STATUS, 0L).toInt().coerceIn(0, 3)
-            val endsAt = if (prefs.contains(K_ENDS_AT)) readLongCompat(prefs, K_ENDS_AT, 0L) else null
-            val startedAt = if (prefs.contains(K_STARTED_AT)) readLongCompat(prefs, K_STARTED_AT, 0L) else null
-            val defaultSec = when (kind) {
-                1 -> 5 * 60
-                2 -> 15 * 60
-                3 -> 0
-                else -> 25 * 60
-            }
-            val pausedRem = readLongCompat(prefs, K_PAUSED_REM, defaultSec.toLong()).toInt()
-            val taskId = prefs.getString(K_TASK_ID, null)
-            val cycles = readLongCompat(prefs, K_CYCLES, 0L).toInt().coerceIn(0, 3)
-
-            if (status == 1 && kind != 3 && endsAt != null && endsAt <= System.currentTimeMillis()) {
-                status = 3
-            }
-
-            return FocusTimerSnapshot(kind, status, endsAt, startedAt, pausedRem, taskId, cycles)
+        if (status == 1 && kind != 3 && endsAt != null && endsAt <= System.currentTimeMillis()) {
+            status = 3
         }
 
-        fun dispatch(context: Context, action: String, taskId: String? = null) {
-            val intent = Intent(context, FocusTimerService::class.java).apply {
-                this.action = action
-                if (taskId != null) putExtra(WidgetActionReceiver.EXTRA_TASK_ID, taskId)
-            }
-            val snap = readSnapshot(context)
-            val needsForeground = action == WidgetActionReceiver.ACTION_FOCUS_START_TASK ||
-                (action == WidgetActionReceiver.ACTION_FOCUS_START_PAUSE && snap.status != 1) ||
-                (action == ACTION_SYNC_FROM_APP && snap.status == 1)
-
-            if (needsForeground) {
-                ContextCompat.startForegroundService(context, intent)
-            } else {
-                context.startService(intent)
-            }
-        }
-
-        private fun readLongCompat(prefs: SharedPreferences, key: String, defaultVal: Long): Long {
-            return try {
-                prefs.getLong(key, defaultVal)
-            } catch (_: ClassCastException) {
-                try {
-                    prefs.getInt(key, defaultVal.toInt()).toLong()
-                } catch (_: Exception) {
-                    defaultVal
-                }
-            }
-        }
+        return FocusTimerSnapshot(kind, status, endsAt, startedAt, pausedRem, taskId, cycles)
     }
 
-    private val handler = Handler(Looper.getMainLooper())
-    private val finishRunnable = Runnable { onTimerCompleted() }
-
-    override fun onBind(intent: Intent?): IBinder? = null
-
-    override fun onCreate() {
-        super.onCreate()
-        ensureChannel()
-    }
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val action = intent?.action
-        val taskId = intent?.getStringExtra(WidgetActionReceiver.EXTRA_TASK_ID)
-
+    fun dispatch(context: Context, action: String, taskId: String? = null) {
+        val appContext = context.applicationContext
+        ensureChannel(appContext)
         when (action) {
-            WidgetActionReceiver.ACTION_FOCUS_START_TASK -> startTaskFocus(taskId)
-            WidgetActionReceiver.ACTION_FOCUS_START_PAUSE -> toggleStartPause()
-            WidgetActionReceiver.ACTION_FOCUS_RESET -> resetTimer()
-            WidgetActionReceiver.ACTION_FOCUS_SKIP -> skipPhase()
-            ACTION_SYNC_FROM_APP -> syncFromApp()
+            WidgetActionReceiver.ACTION_FOCUS_START_TASK -> startTaskFocus(appContext, taskId)
+            WidgetActionReceiver.ACTION_FOCUS_START_PAUSE -> toggleStartPause(appContext)
+            WidgetActionReceiver.ACTION_FOCUS_RESET -> resetTimer(appContext)
+            WidgetActionReceiver.ACTION_FOCUS_SKIP -> skipPhase(appContext)
+            ACTION_SYNC_FROM_APP -> syncFromApp(appContext)
         }
-        return START_NOT_STICKY
     }
 
-    private fun startTaskFocus(taskId: String?) {
+    private fun startTaskFocus(context: Context, taskId: String?) {
         val now = System.currentTimeMillis()
         val plannedSec = 25 * 60
-        val current = readSnapshot(this)
+        val current = readSnapshot(context)
         val updated = current.copy(
             kind = 0,
             status = 1,
@@ -164,15 +122,14 @@ class FocusTimerService : Service() {
             pausedRemainingSec = plannedSec,
             taskId = taskId ?: current.taskId
         )
-        writeSnapshot(updated)
-        applyRunningState(updated)
+        writeSnapshot(context, updated)
+        applyRunningState(context, updated, broadcastToFlutter = true)
     }
 
-    private fun toggleStartPause() {
+    private fun toggleStartPause(context: Context) {
         val now = System.currentTimeMillis()
-        val current = readSnapshot(this)
+        val current = readSnapshot(context)
         if (current.status == 1) {
-            // Pause
             val rem = current.currentDisplaySeconds(now)
             val updated = current.copy(
                 status = 2,
@@ -180,13 +137,11 @@ class FocusTimerService : Service() {
                 endsAtMs = null,
                 startedAtMs = null
             )
-            writeSnapshot(updated)
-            handler.removeCallbacks(finishRunnable)
-            stopForegroundCompat()
-            notifyAll("widget_focus_pause")
-            stopSelf()
+            writeSnapshot(context, updated)
+            cancelFinishWork(context)
+            cancelNotification(context)
+            notifyAll(context, "widget_focus_pause")
         } else {
-            // Start / Resume
             val rem = if (current.status == 3 || (current.kind != 3 && current.pausedRemainingSec <= 0)) {
                 current.defaultSeconds
             } else {
@@ -200,28 +155,27 @@ class FocusTimerService : Service() {
                 endsAtMs = endsAt,
                 startedAtMs = startedAt
             )
-            writeSnapshot(updated)
-            applyRunningState(updated)
+            writeSnapshot(context, updated)
+            applyRunningState(context, updated, broadcastToFlutter = true)
         }
     }
 
-    private fun resetTimer() {
-        val current = readSnapshot(this)
+    private fun resetTimer(context: Context) {
+        val current = readSnapshot(context)
         val updated = current.copy(
             status = 0,
             pausedRemainingSec = current.defaultSeconds,
             endsAtMs = null,
             startedAtMs = null
         )
-        writeSnapshot(updated)
-        handler.removeCallbacks(finishRunnable)
-        stopForegroundCompat()
-        notifyAll("widget_focus_reset")
-        stopSelf()
+        writeSnapshot(context, updated)
+        cancelFinishWork(context)
+        cancelNotification(context)
+        notifyAll(context, "widget_focus_reset")
     }
 
-    private fun skipPhase() {
-        val current = readSnapshot(this)
+    private fun skipPhase(context: Context) {
+        val current = readSnapshot(context)
         val nextKind: Int
         val nextCycles: Int
         if (current.kind == 0) {
@@ -244,39 +198,48 @@ class FocusTimerService : Service() {
             startedAtMs = null,
             completedCycles = nextCycles
         )
-        writeSnapshot(updated)
-        handler.removeCallbacks(finishRunnable)
-        stopForegroundCompat()
-        notifyAll("widget_focus_skip")
-        stopSelf()
+        writeSnapshot(context, updated)
+        cancelFinishWork(context)
+        cancelNotification(context)
+        notifyAll(context, "widget_focus_skip")
     }
 
-    private fun syncFromApp() {
-        val current = readSnapshot(this)
+    private fun syncFromApp(context: Context) {
+        val current = readSnapshot(context)
         if (current.status == 1) {
-            applyRunningState(current, broadcastToFlutter = false)
+            applyRunningState(context, current, broadcastToFlutter = false)
         } else {
-            handler.removeCallbacks(finishRunnable)
-            stopForegroundCompat()
-            stopSelf()
+            cancelFinishWork(context)
+            cancelNotification(context)
         }
     }
 
-    private fun applyRunningState(snap: FocusTimerSnapshot, broadcastToFlutter: Boolean = true) {
-        startForeground(NOTIF_ID, buildNotification(snap))
-        handler.removeCallbacks(finishRunnable)
+    private fun applyRunningState(
+        context: Context,
+        snap: FocusTimerSnapshot,
+        broadcastToFlutter: Boolean
+    ) {
+        postNotification(context, snap)
         if (snap.kind != 3 && snap.endsAtMs != null) {
-            val delay = (snap.endsAtMs - System.currentTimeMillis()).coerceAtLeast(250L)
-            handler.postDelayed(finishRunnable, delay)
+            val delayMs = (snap.endsAtMs - System.currentTimeMillis()).coerceAtLeast(500L)
+            val req = OneTimeWorkRequestBuilder<FocusFinishWorker>()
+                .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                FINISH_WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                req
+            )
         }
         if (broadcastToFlutter) {
-            notifyAll("widget_focus_start")
+            notifyAll(context, "widget_focus_start")
         }
     }
 
-    private fun onTimerCompleted() {
-        val current = readSnapshot(this)
-        if (current.status != 1) return
+    fun onTimerCompleted(context: Context) {
+        val appContext = context.applicationContext
+        val current = readSnapshot(appContext)
+        if (current.status != 1 && current.status != 3) return
         val nextCycles = if (current.kind == 0) (current.completedCycles + 1) % 4 else current.completedCycles
         val updated = current.copy(
             status = 3,
@@ -285,14 +248,17 @@ class FocusTimerService : Service() {
             startedAtMs = null,
             completedCycles = nextCycles
         )
-        writeSnapshot(updated)
-        stopForegroundCompat()
-        notifyAll("widget_focus_finished")
-        stopSelf()
+        writeSnapshot(appContext, updated)
+        cancelNotification(appContext)
+        notifyAll(appContext, "widget_focus_finished")
     }
 
-    private fun writeSnapshot(snap: FocusTimerSnapshot) {
-        getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE).edit().apply {
+    private fun cancelFinishWork(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(FINISH_WORK_NAME)
+    }
+
+    private fun writeSnapshot(context: Context, snap: FocusTimerSnapshot) {
+        context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE).edit().apply {
             putLong(K_KIND, snap.kind.toLong())
             putLong(K_STATUS, snap.status.toLong())
             putLong(K_PAUSED_REM, snap.pausedRemainingSec.toLong())
@@ -303,23 +269,14 @@ class FocusTimerService : Service() {
         }.apply()
     }
 
-    private fun notifyAll(source: String) {
-        WidgetSyncBridge.refreshAllWidgets(this)
+    private fun notifyAll(context: Context, source: String) {
+        WidgetSyncBridge.refreshAllWidgets(context)
         WidgetSyncBridge.notifyFlutterFocusChanged(source)
     }
 
-    private fun stopForegroundCompat() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } else {
-            @Suppress("DEPRECATION")
-            stopForeground(true)
-        }
-    }
-
-    private fun ensureChannel() {
+    private fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val nm = getSystemService(NotificationManager::class.java)
+            val nm = context.getSystemService(NotificationManager::class.java)
             if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                 nm.createNotificationChannel(
                     NotificationChannel(
@@ -334,27 +291,40 @@ class FocusTimerService : Service() {
         }
     }
 
-    private fun buildNotification(snap: FocusTimerSnapshot): Notification {
-        val db = WidgetDbHelper.forContext(this)
+    private fun postNotification(context: Context, snap: FocusTimerSnapshot) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        try {
+            nm.notify(NOTIF_ID, buildNotification(context, snap))
+        } catch (_: SecurityException) {
+        }
+    }
+
+    private fun cancelNotification(context: Context) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(NOTIF_ID)
+    }
+
+    private fun buildNotification(context: Context, snap: FocusTimerSnapshot): Notification {
+        val db = WidgetDbHelper.forContext(context)
         val taskTitle = snap.taskId?.let { db.getTaskById(it)?.title } ?: "Free focus"
         val openAppIntent = PendingIntent.getActivity(
-            this,
+            context,
             9001,
             Intent(Intent.ACTION_VIEW, Uri.parse("orbit://app/focus")).apply {
-                setPackage(packageName)
+                setPackage(context.packageName)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val pausePi = WidgetPendingIntents.broadcast(
-            this, 9002, WidgetActionReceiver.ACTION_FOCUS_START_PAUSE
+            context, 9002, WidgetActionReceiver.ACTION_FOCUS_START_PAUSE
         )
         val resetPi = WidgetPendingIntents.broadcast(
-            this, 9003, WidgetActionReceiver.ACTION_FOCUS_RESET
+            context, 9003, WidgetActionReceiver.ACTION_FOCUS_RESET
         )
 
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.launcher_icon)
             .setContentTitle("${snap.kindLabel} · $taskTitle")
             .setContentIntent(openAppIntent)
@@ -374,5 +344,27 @@ class FocusTimerService : Service() {
                 .setUsesChronometer(true)
         }
         return builder.build()
+    }
+
+    private fun readLongCompat(prefs: SharedPreferences, key: String, defaultVal: Long): Long {
+        return try {
+            prefs.getLong(key, defaultVal)
+        } catch (_: ClassCastException) {
+            try {
+                prefs.getInt(key, defaultVal.toInt()).toLong()
+            } catch (_: Exception) {
+                defaultVal
+            }
+        }
+    }
+}
+
+class FocusFinishWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : Worker(appContext, params) {
+    override fun doWork(): Result {
+        FocusTimerService.onTimerCompleted(applicationContext)
+        return Result.success()
     }
 }
