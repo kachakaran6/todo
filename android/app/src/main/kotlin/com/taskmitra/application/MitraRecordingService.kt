@@ -46,6 +46,7 @@ class MitraRecordingService : Service() {
         const val EXTRA_OUTPUT_DIR = "outputDir"
         const val EXTRA_CHUNK_SECONDS = "chunkSeconds"
         const val EXTRA_MEETING_TITLE = "meetingTitle"
+        const val EXTRA_LANGUAGE = "language"
 
         private const val CHANNEL_ID = "mitra_recording_channel"
         private const val NOTIFICATION_ID = 4108
@@ -76,6 +77,11 @@ class MitraRecordingService : Service() {
     private var sttActive = AtomicBoolean(false)
     @Volatile
     private var sttPipeOut: ParcelFileDescriptor.AutoCloseOutputStream? = null
+    private var sttPipeRead: ParcelFileDescriptor? = null
+    private var sttUsePipe: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    private var sttAudioRetryCount: Int = 0
+    private var sttLanguageTag: String = "en-IN"
+    private var lastPartialText: String = ""
 
     private var meetingId: String = ""
     private var meetingTitle: String = "Mitra Meeting"
@@ -99,7 +105,8 @@ class MitraRecordingService : Service() {
                 val dir = intent.getStringExtra(EXTRA_OUTPUT_DIR) ?: return START_NOT_STICKY
                 val title = intent.getStringExtra(EXTRA_MEETING_TITLE) ?: "Mitra Meeting"
                 val chunkSec = intent.getIntExtra(EXTRA_CHUNK_SECONDS, 30).coerceIn(10, 120)
-                startRecordingSession(mId, title, dir, chunkSec)
+                val lang = intent.getStringExtra(EXTRA_LANGUAGE) ?: "en-IN"
+                startRecordingSession(mId, title, dir, chunkSec, lang)
             }
             ACTION_PAUSE -> pauseRecording()
             ACTION_RESUME -> resumeRecording()
@@ -112,9 +119,16 @@ class MitraRecordingService : Service() {
         mId: String,
         title: String,
         dirPath: String,
-        chunkSec: Int
+        chunkSec: Int,
+        languageTag: String
     ) {
         if (isRecording.get()) {
+            emitEvent(mapOf(
+                "type" to "state",
+                "meetingId" to meetingId,
+                "state" to if (isPaused.get()) "paused" else "recording",
+                "elapsedSeconds" to (totalRecordedSamples / SAMPLE_RATE).toInt()
+            ))
             return
         }
 
@@ -122,6 +136,10 @@ class MitraRecordingService : Service() {
         meetingTitle = title
         outputDirPath = dirPath
         chunkDurationSeconds = chunkSec
+        sttLanguageTag = languageTag
+        sttUsePipe = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        sttAudioRetryCount = 0
+        lastPartialText = ""
         totalRecordedSamples = 0L
         currentChunkSequence = 1
         isPaused.set(false)
@@ -153,15 +171,8 @@ class MitraRecordingService : Service() {
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(SAMPLE_RATE * 2 / 4)
 
-        val recorder = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
-            SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            minBuf * 2
-        )
-
-        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+        val recorder = createAudioRecord(minBuf * 2)
+        if (recorder == null) {
             emitEvent(mapOf(
                 "type" to "error",
                 "meetingId" to meetingId,
@@ -186,6 +197,31 @@ class MitraRecordingService : Service() {
         }, "MitraAudioRecorderThread").apply { start() }
 
         startLiveSpeechRecognizer()
+    }
+
+    private fun createAudioRecord(bufferSizeInBytes: Int): AudioRecord? {
+        val sources = intArrayOf(
+            MediaRecorder.AudioSource.MIC,
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.DEFAULT
+        )
+        for (source in sources) {
+            try {
+                val candidate = AudioRecord(
+                    source,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufferSizeInBytes
+                )
+                if (candidate.state == AudioRecord.STATE_INITIALIZED) {
+                    return candidate
+                }
+                candidate.release()
+            } catch (_: Exception) {
+            }
+        }
+        return null
     }
 
     private fun runRecordingLoop(recorder: AudioRecord, bufferBytes: Int) {
@@ -416,6 +452,7 @@ class MitraRecordingService : Service() {
                         val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         val text = matches?.firstOrNull()?.trim() ?: return
                         if (text.isNotEmpty()) {
+                            lastPartialText = text
                             val elapsedSec = (totalRecordedSamples / SAMPLE_RATE).toInt()
                             emitEvent(mapOf(
                                 "type" to "partial_transcript",
@@ -428,14 +465,17 @@ class MitraRecordingService : Service() {
 
                     override fun onResults(results: Bundle?) {
                         closeSttPipe()
+                        sttAudioRetryCount = 0
                         val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         val text = matches?.firstOrNull()?.trim()
-                        if (!text.isNullOrEmpty()) {
+                        val finalText = if (!text.isNullOrEmpty()) text else lastPartialText
+                        lastPartialText = ""
+                        if (finalText.isNotEmpty()) {
                             val elapsedSec = (totalRecordedSamples / SAMPLE_RATE).toInt()
                             emitEvent(mapOf(
                                 "type" to "transcript",
                                 "meetingId" to meetingId,
-                                "text" to text,
+                                "text" to finalText,
                                 "elapsedSeconds" to elapsedSec
                             ))
                         }
@@ -445,14 +485,47 @@ class MitraRecordingService : Service() {
                     override fun onError(error: Int) {
                         closeSttPipe()
                         if (!isRecording.get() || isPaused.get()) return
-                        if (error == SpeechRecognizer.ERROR_AUDIO) {
+
+                        if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                            error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                            flushPendingPartialTranscript()
+                            scheduleNextListen(150L)
+                            return
+                        }
+
+                        if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
+                            error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) {
+                            sttLanguageTag = ""
+                            scheduleNextListen(200L)
+                            return
+                        }
+
+                        if (error == SpeechRecognizer.ERROR_AUDIO ||
+                            error == SpeechRecognizer.ERROR_CLIENT ||
+                            error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                            if (sttUsePipe) {
+                                sttUsePipe = false
+                                emitEvent(mapOf(
+                                    "type" to "stt_status",
+                                    "meetingId" to meetingId,
+                                    "status" to "Switching to direct Live Speech-to-Text..."
+                                ))
+                                scheduleNextListen(250L)
+                                return
+                            }
+                            if (sttAudioRetryCount < 2) {
+                                sttAudioRetryCount++
+                                scheduleNextListen(600L)
+                                return
+                            }
                             emitEvent(mapOf(
                                 "type" to "stt_status",
                                 "meetingId" to meetingId,
-                                "status" to "Audio saved offline (mic busy for live STT)"
+                                "status" to "Audio saved offline (live STT unavailable on this device)"
                             ))
                             return
                         }
+
                         val delay = if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 500L else 250L
                         scheduleNextListen(delay)
                     }
@@ -468,9 +541,25 @@ class MitraRecordingService : Service() {
         }
     }
 
+    private fun flushPendingPartialTranscript() {
+        val pending = lastPartialText.trim()
+        lastPartialText = ""
+        if (pending.isNotEmpty()) {
+            val elapsedSec = (totalRecordedSamples / SAMPLE_RATE).toInt()
+            emitEvent(mapOf(
+                "type" to "transcript",
+                "meetingId" to meetingId,
+                "text" to pending,
+                "elapsedSeconds" to elapsedSec
+            ))
+        }
+    }
+
     private fun closeSttPipe() {
         try { sttPipeOut?.close() } catch (_: Exception) {}
         sttPipeOut = null
+        try { sttPipeRead?.close() } catch (_: Exception) {}
+        sttPipeRead = null
     }
 
     private fun beginListeningInternal() {
@@ -479,24 +568,34 @@ class MitraRecordingService : Service() {
         closeSttPipe()
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+            if (sttLanguageTag.isNotBlank()) {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, sttLanguageTag)
+            }
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (sttUsePipe && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 try {
                     val pipe = ParcelFileDescriptor.createPipe()
                     sttPipeOut = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
+                    sttPipeRead = pipe[0]
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipe[0])
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, SAMPLE_RATE)
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                    sttUsePipe = false
+                }
             }
         }
         try {
             sr.startListening(intent)
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+        } finally {
+            // Remote RecognitionService now owns the duplicated Binder FD; close our local read end.
+            try { sttPipeRead?.close() } catch (_: Exception) {}
+            sttPipeRead = null
+        }
     }
 
     private fun scheduleNextListen(delayMs: Long) {
@@ -510,6 +609,7 @@ class MitraRecordingService : Service() {
         sttActive.set(false)
         closeSttPipe()
         mainHandler.post {
+            flushPendingPartialTranscript()
             try {
                 speechRecognizer?.cancel()
                 speechRecognizer?.destroy()

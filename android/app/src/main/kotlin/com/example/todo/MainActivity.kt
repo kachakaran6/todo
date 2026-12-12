@@ -168,6 +168,7 @@ class MainActivity : FlutterActivity() {
                         val outputDir = call.argument<String>("outputDir")
                         val title = call.argument<String>("title") ?: "Mitra Meeting"
                         val chunkSeconds = call.argument<Int>("chunkSeconds") ?: 30
+                        val language = call.argument<String>("language") ?: "en-IN"
                         if (meetingId.isNullOrBlank() || outputDir.isNullOrBlank()) {
                             result.error("INVALID_ARGS", "meetingId and outputDir are required", null)
                             return@setMethodCallHandler
@@ -178,6 +179,7 @@ class MainActivity : FlutterActivity() {
                             putExtra(MitraRecordingService.EXTRA_OUTPUT_DIR, outputDir)
                             putExtra(MitraRecordingService.EXTRA_MEETING_TITLE, title)
                             putExtra(MitraRecordingService.EXTRA_CHUNK_SECONDS, chunkSeconds)
+                            putExtra(MitraRecordingService.EXTRA_LANGUAGE, language)
                         }
                         ContextCompat.startForegroundService(this, intent)
                         result.success(true)
