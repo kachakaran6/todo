@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,8 +8,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:orbit_todo/core/theme/app_theme.dart';
 import 'package:orbit_todo/core/theme/app_tokens.dart';
 import 'package:orbit_todo/data/local/database.dart';
+import 'package:orbit_todo/features/mitra/application/mitra_audio_recorder.dart';
 import 'package:orbit_todo/features/mitra/application/mitra_intelligence_engine.dart';
 import 'package:orbit_todo/features/mitra/application/mitra_language_detector.dart';
+import 'package:orbit_todo/features/mitra/application/mitra_providers.dart';
 import 'package:orbit_todo/features/mitra/application/mitra_stt_service.dart';
 import 'package:orbit_todo/features/mitra/data/mitra_repository.dart';
 import 'package:orbit_todo/features/mitra/domain/mitra_models.dart';
@@ -270,4 +274,155 @@ void main() {
       await tester.runAsync(() => db.close());
     });
   });
+
+  group('MitraSessionController Capture & STT', () {
+    test('passes language, captures STT transcripts, flushes partials on end, and surfaces errors',
+        () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+
+      final fakeRecorder = _FakeMitraAudioRecorder();
+      addTearDown(fakeRecorder.dispose);
+
+      final container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          mitraSessionProvider.overrideWith(
+            (ref) => MitraSessionController(ref, recorder: fakeRecorder),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final controller = container.read(mitraSessionProvider.notifier);
+      final meetingId = await controller.startMeeting(
+        title: 'Sprint Sync',
+        preferredNotesLanguage: NotesLanguage.hi,
+      );
+
+      expect(meetingId, isNotNull);
+      expect(fakeRecorder.lastLanguage, 'hi-IN');
+      expect(container.read(mitraSessionProvider).isRecording, isTrue);
+
+      // Emit telemetry & STT status
+      fakeRecorder.emit(MitraTelemetryEvent(
+        meetingId: meetingId!,
+        amplitude: 0.72,
+        elapsedSeconds: 5,
+      ));
+      fakeRecorder.emit(MitraSttStatusEvent(
+        meetingId: meetingId,
+        status: 'Live Speech-to-Text active',
+      ));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      var state = container.read(mitraSessionProvider);
+      expect(state.amplitude, 0.72);
+      expect(state.elapsedSeconds, 5);
+      expect(state.processingStatusText, 'Live Speech-to-Text active');
+
+      // Emit partial then final transcript
+      fakeRecorder.emit(MitraTranscriptEvent(
+        meetingId: meetingId,
+        text: 'We decided to',
+        elapsedSeconds: 6,
+        isFinal: false,
+      ));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(container.read(mitraSessionProvider).partialTranscript, 'We decided to');
+
+      fakeRecorder.emit(MitraTranscriptEvent(
+        meetingId: meetingId,
+        text: 'We decided to ship the release tomorrow.',
+        elapsedSeconds: 8,
+        isFinal: true,
+      ));
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+
+      final repo = container.read(mitraRepositoryProvider);
+      var segments = await repo.getSegments(meetingId);
+      expect(segments, hasLength(1));
+      expect(segments.first.originalText, 'We decided to ship the release tomorrow.');
+
+      // Emit another partial right before ending meeting — verify it is flushed
+      fakeRecorder.emit(MitraTranscriptEvent(
+        meetingId: meetingId,
+        text: 'Action item: assign QA check to Priya',
+        elapsedSeconds: 10,
+        isFinal: false,
+      ));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      await controller.endMeeting();
+      segments = await repo.getSegments(meetingId);
+      expect(segments, hasLength(2));
+      expect(segments.last.originalText, 'Action item: assign QA check to Priya');
+
+      // Verify error surfacing and clearError
+      fakeRecorder.emit(const MitraRecorderErrorEvent(
+        meetingId: 'err-id',
+        message: 'Microphone busy',
+      ));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      state = container.read(mitraSessionProvider);
+      expect(state.errorMessage, 'Microphone busy');
+      expect(state.isRecording, isFalse);
+
+      controller.clearError();
+      expect(container.read(mitraSessionProvider).errorMessage, isNull);
+    });
+  });
+}
+
+class _FakeMitraAudioRecorder implements MitraAudioRecorder {
+  final _controller = StreamController<MitraRecorderEvent>.broadcast();
+  String? lastLanguage;
+  bool recording = false;
+  String? activeId;
+
+  void emit(MitraRecorderEvent event) => _controller.add(event);
+
+  void dispose() {
+    _controller.close();
+  }
+
+  @override
+  Stream<MitraRecorderEvent> get events => _controller.stream;
+
+  @override
+  Future<bool> hasMicPermission() async => true;
+
+  @override
+  Future<bool> requestMicPermission() async => true;
+
+  @override
+  Future<bool> startRecording({
+    required String meetingId,
+    required String outputDir,
+    required String title,
+    int chunkSeconds = 30,
+    String language = 'en-IN',
+  }) async {
+    lastLanguage = language;
+    recording = true;
+    activeId = meetingId;
+    return true;
+  }
+
+  @override
+  Future<bool> pauseRecording() async => true;
+
+  @override
+  Future<bool> resumeRecording() async => true;
+
+  @override
+  Future<bool> stopRecording() async {
+    recording = false;
+    activeId = null;
+    return true;
+  }
+
+  @override
+  Future<({bool isRecording, String? meetingId})> getStatus() async =>
+      (isRecording: recording, meetingId: activeId);
 }
