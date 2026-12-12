@@ -62,6 +62,11 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <service
+            android:name=".widget.TaskListRemoteViewsService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
         <!-- Home Screen Widget Receivers (PRD Section 5) -->
         <receiver android:name=".TodayWidgetProvider" android:exported="true">
             <intent-filter>
