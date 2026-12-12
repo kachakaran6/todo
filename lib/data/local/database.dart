@@ -46,7 +46,7 @@ class AppDatabase extends _$AppDatabase {
       : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -83,6 +83,9 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(meetingNotes);
             await m.createTable(meetingActionItems);
             await _createMitraIndexes();
+          }
+          if (from < 6) {
+            await m.addColumn(tasks, tasks.assignee);
           }
         },
         beforeOpen: (details) async {

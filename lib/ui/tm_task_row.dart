@@ -19,6 +19,7 @@ class TmTaskRow extends StatelessWidget {
     this.priorityLabel,
     this.priorityColor,
     this.subtaskSummary,
+    this.assigneeLabel,
     this.density = TaskDensity.comfortable,
     this.selected = false,
     this.trailing,
@@ -36,6 +37,7 @@ class TmTaskRow extends StatelessWidget {
   final String? priorityLabel;
   final Color? priorityColor;
   final String? subtaskSummary;
+  final String? assigneeLabel;
   final TaskDensity density;
   final bool selected;
   final Widget? trailing;
@@ -56,13 +58,16 @@ class TmTaskRow extends StatelessWidget {
     final hasMeta = dueLabel != null ||
         projectLabel != null ||
         priorityLabel != null ||
-        subtaskSummary != null;
+        subtaskSummary != null ||
+        (assigneeLabel != null && assigneeLabel!.isNotEmpty);
 
     final semanticParts = <String>[
       title,
       if (dueLabel != null) 'due $dueLabel',
       if (priorityLabel != null) '$priorityLabel priority',
       if (projectLabel != null) 'in $projectLabel',
+      if (assigneeLabel != null && assigneeLabel!.isNotEmpty)
+        'assigned to $assigneeLabel',
       isCompleted ? 'completed' : 'not completed',
     ];
 
@@ -185,6 +190,13 @@ class TmTaskRow extends StatelessWidget {
                               _MetaPill(
                                 icon: Icons.checklist_rounded,
                                 label: subtaskSummary!,
+                                color: tm.mutedFg,
+                              ),
+                            if (assigneeLabel != null &&
+                                assigneeLabel!.isNotEmpty)
+                              _MetaPill(
+                                icon: Icons.person_outline_rounded,
+                                label: assigneeLabel!,
                                 color: tm.mutedFg,
                               ),
                           ],

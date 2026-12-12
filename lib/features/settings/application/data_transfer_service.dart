@@ -57,6 +57,7 @@ class DataTransferService {
                 'importantOverride': t.importantOverride,
                 'focusSessions': t.focusSessions,
                 'remindAt': t.remindAt?.toIso8601String(),
+                'assignee': t.assignee,
               })
           .toList(),
       'subtasks': subtasks
@@ -178,6 +179,7 @@ class DataTransferService {
                 remindAt: Value(item['remindAt'] != null
                     ? DateTime.parse(item['remindAt'] as String)
                     : null),
+                assignee: Value(item['assignee'] as String?),
               ),
             );
         importedCount++;

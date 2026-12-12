@@ -705,6 +705,17 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _assigneeMeta = const VerificationMeta(
+    'assignee',
+  );
+  @override
+  late final GeneratedColumn<String> assignee = GeneratedColumn<String>(
+    'assignee',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _isArchivedMeta = const VerificationMeta(
     'isArchived',
   );
@@ -778,6 +789,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
     importantOverride,
     focusSessions,
     remindAt,
+    assignee,
     isArchived,
     isDeleted,
     createdAt,
@@ -919,6 +931,12 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
         remindAt.isAcceptableOrUnknown(data['remind_at']!, _remindAtMeta),
       );
     }
+    if (data.containsKey('assignee')) {
+      context.handle(
+        _assigneeMeta,
+        assignee.isAcceptableOrUnknown(data['assignee']!, _assigneeMeta),
+      );
+    }
     if (data.containsKey('is_archived')) {
       context.handle(
         _isArchivedMeta,
@@ -1020,6 +1038,10 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, Task> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}remind_at'],
       ),
+      assignee: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}assignee'],
+      ),
       isArchived: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}is_archived'],
@@ -1063,6 +1085,7 @@ class Task extends DataClass implements Insertable<Task> {
   final bool? importantOverride;
   final int focusSessions;
   final DateTime? remindAt;
+  final String? assignee;
   final bool isArchived;
   final bool isDeleted;
   final DateTime createdAt;
@@ -1085,6 +1108,7 @@ class Task extends DataClass implements Insertable<Task> {
     this.importantOverride,
     required this.focusSessions,
     this.remindAt,
+    this.assignee,
     required this.isArchived,
     required this.isDeleted,
     required this.createdAt,
@@ -1131,6 +1155,9 @@ class Task extends DataClass implements Insertable<Task> {
     map['focus_sessions'] = Variable<int>(focusSessions);
     if (!nullToAbsent || remindAt != null) {
       map['remind_at'] = Variable<DateTime>(remindAt);
+    }
+    if (!nullToAbsent || assignee != null) {
+      map['assignee'] = Variable<String>(assignee);
     }
     map['is_archived'] = Variable<bool>(isArchived);
     map['is_deleted'] = Variable<bool>(isDeleted);
@@ -1180,6 +1207,9 @@ class Task extends DataClass implements Insertable<Task> {
       remindAt: remindAt == null && nullToAbsent
           ? const Value.absent()
           : Value(remindAt),
+      assignee: assignee == null && nullToAbsent
+          ? const Value.absent()
+          : Value(assignee),
       isArchived: Value(isArchived),
       isDeleted: Value(isDeleted),
       createdAt: Value(createdAt),
@@ -1210,6 +1240,7 @@ class Task extends DataClass implements Insertable<Task> {
       importantOverride: serializer.fromJson<bool?>(json['importantOverride']),
       focusSessions: serializer.fromJson<int>(json['focusSessions']),
       remindAt: serializer.fromJson<DateTime?>(json['remindAt']),
+      assignee: serializer.fromJson<String?>(json['assignee']),
       isArchived: serializer.fromJson<bool>(json['isArchived']),
       isDeleted: serializer.fromJson<bool>(json['isDeleted']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
@@ -1237,6 +1268,7 @@ class Task extends DataClass implements Insertable<Task> {
       'importantOverride': serializer.toJson<bool?>(importantOverride),
       'focusSessions': serializer.toJson<int>(focusSessions),
       'remindAt': serializer.toJson<DateTime?>(remindAt),
+      'assignee': serializer.toJson<String?>(assignee),
       'isArchived': serializer.toJson<bool>(isArchived),
       'isDeleted': serializer.toJson<bool>(isDeleted),
       'createdAt': serializer.toJson<DateTime>(createdAt),
@@ -1262,6 +1294,7 @@ class Task extends DataClass implements Insertable<Task> {
     Value<bool?> importantOverride = const Value.absent(),
     int? focusSessions,
     Value<DateTime?> remindAt = const Value.absent(),
+    Value<String?> assignee = const Value.absent(),
     bool? isArchived,
     bool? isDeleted,
     DateTime? createdAt,
@@ -1292,6 +1325,7 @@ class Task extends DataClass implements Insertable<Task> {
         : this.importantOverride,
     focusSessions: focusSessions ?? this.focusSessions,
     remindAt: remindAt.present ? remindAt.value : this.remindAt,
+    assignee: assignee.present ? assignee.value : this.assignee,
     isArchived: isArchived ?? this.isArchived,
     isDeleted: isDeleted ?? this.isDeleted,
     createdAt: createdAt ?? this.createdAt,
@@ -1330,6 +1364,7 @@ class Task extends DataClass implements Insertable<Task> {
           ? data.focusSessions.value
           : this.focusSessions,
       remindAt: data.remindAt.present ? data.remindAt.value : this.remindAt,
+      assignee: data.assignee.present ? data.assignee.value : this.assignee,
       isArchived: data.isArchived.present
           ? data.isArchived.value
           : this.isArchived,
@@ -1359,6 +1394,7 @@ class Task extends DataClass implements Insertable<Task> {
           ..write('importantOverride: $importantOverride, ')
           ..write('focusSessions: $focusSessions, ')
           ..write('remindAt: $remindAt, ')
+          ..write('assignee: $assignee, ')
           ..write('isArchived: $isArchived, ')
           ..write('isDeleted: $isDeleted, ')
           ..write('createdAt: $createdAt, ')
@@ -1386,6 +1422,7 @@ class Task extends DataClass implements Insertable<Task> {
     importantOverride,
     focusSessions,
     remindAt,
+    assignee,
     isArchived,
     isDeleted,
     createdAt,
@@ -1412,6 +1449,7 @@ class Task extends DataClass implements Insertable<Task> {
           other.importantOverride == this.importantOverride &&
           other.focusSessions == this.focusSessions &&
           other.remindAt == this.remindAt &&
+          other.assignee == this.assignee &&
           other.isArchived == this.isArchived &&
           other.isDeleted == this.isDeleted &&
           other.createdAt == this.createdAt &&
@@ -1436,6 +1474,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
   final Value<bool?> importantOverride;
   final Value<int> focusSessions;
   final Value<DateTime?> remindAt;
+  final Value<String?> assignee;
   final Value<bool> isArchived;
   final Value<bool> isDeleted;
   final Value<DateTime> createdAt;
@@ -1459,6 +1498,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
     this.importantOverride = const Value.absent(),
     this.focusSessions = const Value.absent(),
     this.remindAt = const Value.absent(),
+    this.assignee = const Value.absent(),
     this.isArchived = const Value.absent(),
     this.isDeleted = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -1483,6 +1523,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
     this.importantOverride = const Value.absent(),
     this.focusSessions = const Value.absent(),
     this.remindAt = const Value.absent(),
+    this.assignee = const Value.absent(),
     this.isArchived = const Value.absent(),
     this.isDeleted = const Value.absent(),
     this.createdAt = const Value.absent(),
@@ -1508,6 +1549,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
     Expression<bool>? importantOverride,
     Expression<int>? focusSessions,
     Expression<DateTime>? remindAt,
+    Expression<String>? assignee,
     Expression<bool>? isArchived,
     Expression<bool>? isDeleted,
     Expression<DateTime>? createdAt,
@@ -1532,6 +1574,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
       if (importantOverride != null) 'important_override': importantOverride,
       if (focusSessions != null) 'focus_sessions': focusSessions,
       if (remindAt != null) 'remind_at': remindAt,
+      if (assignee != null) 'assignee': assignee,
       if (isArchived != null) 'is_archived': isArchived,
       if (isDeleted != null) 'is_deleted': isDeleted,
       if (createdAt != null) 'created_at': createdAt,
@@ -1558,6 +1601,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
     Value<bool?>? importantOverride,
     Value<int>? focusSessions,
     Value<DateTime?>? remindAt,
+    Value<String?>? assignee,
     Value<bool>? isArchived,
     Value<bool>? isDeleted,
     Value<DateTime>? createdAt,
@@ -1582,6 +1626,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
       importantOverride: importantOverride ?? this.importantOverride,
       focusSessions: focusSessions ?? this.focusSessions,
       remindAt: remindAt ?? this.remindAt,
+      assignee: assignee ?? this.assignee,
       isArchived: isArchived ?? this.isArchived,
       isDeleted: isDeleted ?? this.isDeleted,
       createdAt: createdAt ?? this.createdAt,
@@ -1644,6 +1689,9 @@ class TasksCompanion extends UpdateCompanion<Task> {
     if (remindAt.present) {
       map['remind_at'] = Variable<DateTime>(remindAt.value);
     }
+    if (assignee.present) {
+      map['assignee'] = Variable<String>(assignee.value);
+    }
     if (isArchived.present) {
       map['is_archived'] = Variable<bool>(isArchived.value);
     }
@@ -1682,6 +1730,7 @@ class TasksCompanion extends UpdateCompanion<Task> {
           ..write('importantOverride: $importantOverride, ')
           ..write('focusSessions: $focusSessions, ')
           ..write('remindAt: $remindAt, ')
+          ..write('assignee: $assignee, ')
           ..write('isArchived: $isArchived, ')
           ..write('isDeleted: $isDeleted, ')
           ..write('createdAt: $createdAt, ')
@@ -11200,6 +11249,7 @@ typedef $$TasksTableCreateCompanionBuilder =
       Value<bool?> importantOverride,
       Value<int> focusSessions,
       Value<DateTime?> remindAt,
+      Value<String?> assignee,
       Value<bool> isArchived,
       Value<bool> isDeleted,
       Value<DateTime> createdAt,
@@ -11225,6 +11275,7 @@ typedef $$TasksTableUpdateCompanionBuilder =
       Value<bool?> importantOverride,
       Value<int> focusSessions,
       Value<DateTime?> remindAt,
+      Value<String?> assignee,
       Value<bool> isArchived,
       Value<bool> isDeleted,
       Value<DateTime> createdAt,
@@ -11479,6 +11530,11 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
 
   ColumnFilters<DateTime> get remindAt => $composableBuilder(
     column: $table.remindAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get assignee => $composableBuilder(
+    column: $table.assignee,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -11790,6 +11846,11 @@ class $$TasksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get assignee => $composableBuilder(
+    column: $table.assignee,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get isArchived => $composableBuilder(
     column: $table.isArchived,
     builder: (column) => ColumnOrderings(column),
@@ -11904,6 +11965,9 @@ class $$TasksTableAnnotationComposer
 
   GeneratedColumn<DateTime> get remindAt =>
       $composableBuilder(column: $table.remindAt, builder: (column) => column);
+
+  GeneratedColumn<String> get assignee =>
+      $composableBuilder(column: $table.assignee, builder: (column) => column);
 
   GeneratedColumn<bool> get isArchived => $composableBuilder(
     column: $table.isArchived,
@@ -12174,6 +12238,7 @@ class $$TasksTableTableManager
                 Value<bool?> importantOverride = const Value.absent(),
                 Value<int> focusSessions = const Value.absent(),
                 Value<DateTime?> remindAt = const Value.absent(),
+                Value<String?> assignee = const Value.absent(),
                 Value<bool> isArchived = const Value.absent(),
                 Value<bool> isDeleted = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -12197,6 +12262,7 @@ class $$TasksTableTableManager
                 importantOverride: importantOverride,
                 focusSessions: focusSessions,
                 remindAt: remindAt,
+                assignee: assignee,
                 isArchived: isArchived,
                 isDeleted: isDeleted,
                 createdAt: createdAt,
@@ -12222,6 +12288,7 @@ class $$TasksTableTableManager
                 Value<bool?> importantOverride = const Value.absent(),
                 Value<int> focusSessions = const Value.absent(),
                 Value<DateTime?> remindAt = const Value.absent(),
+                Value<String?> assignee = const Value.absent(),
                 Value<bool> isArchived = const Value.absent(),
                 Value<bool> isDeleted = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
@@ -12245,6 +12312,7 @@ class $$TasksTableTableManager
                 importantOverride: importantOverride,
                 focusSessions: focusSessions,
                 remindAt: remindAt,
+                assignee: assignee,
                 isArchived: isArchived,
                 isDeleted: isDeleted,
                 createdAt: createdAt,

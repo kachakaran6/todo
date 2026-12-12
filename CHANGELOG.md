@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.3+18
+- **Task Assignee**: Added an "Assign to" option in Quick Add and Task Details with recent assignee suggestions and metadata pills on task rows.
+- **Inbox First-Launch Polish**: Removed the duplicate "Add task" button from the Inbox empty state so only the bottom bar `+` action is shown.
+- **Priorities & Matrix**: Fixed live task state updates when moving tasks to Do First, added quadrant move actions in single-quadrant views, and ensured tasks stay in their project and remain movable across all quadrants.
+- **Theme Consistency**: Updated Projects and Project Details to follow the active app theme color (such as Yellow) when using the default/theme project color.
+- **Live Sync**: Switched single-task detail views to a live database stream so scheduled dates and project changes reflect immediately.
+- **Focus Audio**: Added continuous Focus background ambient sound playback (`Clock`, `Rain`, `Cafe`, `Forest`) that keeps playing smoothly after the timer ends without interrupting external music.
+
 ## 1.3.0+15
 - **Mitra Intelligence**: Added always-on, offline-first AI Meeting Recorder & Smart Notes Engine inside TaskMitra.
 - **Continuous Recording**: Native Android foreground microphone service (`MitraRecordingService`) with 30s sequential WAV chunking, live waveform, Pause/Resume, crash/interruption recovery, and no arbitrary duration cap.

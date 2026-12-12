@@ -39,6 +39,7 @@ class TaskEntity extends Equatable {
   bool? get importantOverride => task.importantOverride;
   int get focusSessions => task.focusSessions;
   DateTime? get remindAt => task.remindAt;
+  String? get assignee => task.assignee;
   DateTime get createdAt => task.createdAt;
   DateTime get updatedAt => task.updatedAt;
 
@@ -86,6 +87,7 @@ class TaskEntity extends Equatable {
   bool get hasDueDate => dueDate != null;
   bool get hasDueTime => dueTime != null;
   bool get hasNotes => notes != null && notes!.isNotEmpty;
+  bool get hasAssignee => assignee != null && assignee!.isNotEmpty;
 
   // ──────────────────────────────────────────────────────────────────────────
   // CopyWith

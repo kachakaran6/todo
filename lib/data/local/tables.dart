@@ -36,6 +36,9 @@ class Tasks extends Table {
   IntColumn get focusSessions => integer().withDefault(const Constant(0))();
   DateTimeColumn get remindAt => dateTime().nullable()();
 
+  // Delegation / assignment (v6)
+  TextColumn get assignee => text().nullable()();
+
   // Soft delete / archive
   BoolColumn get isArchived => boolean().withDefault(const Constant(false))();
   BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();

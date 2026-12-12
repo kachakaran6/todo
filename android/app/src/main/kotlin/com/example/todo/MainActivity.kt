@@ -4,8 +4,15 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.net.Uri
 import android.os.Build
+import kotlin.concurrent.thread
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.random.Random
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -17,6 +24,12 @@ class MainActivity : FlutterActivity() {
     private val channelName = "com.taskmitra.application/ecosystem"
     private val mitraMethodChannel = "com.taskmitra.application/mitra_audio"
     private val mitraEventChannel = "com.taskmitra.application/mitra_audio_events"
+    private val focusAudioChannel = "com.taskmitra.application/focus_audio"
+
+    @Volatile
+    private var focusAudioRunning = false
+    private var focusAudioThread: Thread? = null
+    private var focusAudioTrack: AudioTrack? = null
 
     private val micPermissionReqCode = 4109
     private var pendingPermissionResult: MethodChannel.Result? = null
@@ -206,6 +219,119 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, focusAudioChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "startSound" -> {
+                        val sound = call.argument<String>("sound") ?: "Rain"
+                        startFocusAmbientSound(sound)
+                        result.success(true)
+                    }
+                    "stopSound" -> {
+                        stopFocusAmbientSound()
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun startFocusAmbientSound(sound: String) {
+        stopFocusAmbientSound()
+        val sampleRate = 22050
+        val minBuf = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(4096)
+
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setBufferSizeInBytes(minBuf)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+
+        focusAudioTrack = track
+        focusAudioRunning = true
+        track.play()
+
+        focusAudioThread = thread(isDaemon = true, name = "focus-ambient-audio") {
+            val buf = ShortArray(minBuf / 2)
+            var b0 = 0.0
+            var b1 = 0.0
+            var b2 = 0.0
+            var sampleIndex = 0L
+            val rng = Random(42)
+            while (focusAudioRunning) {
+                for (i in buf.indices) {
+                    val white = rng.nextDouble(-1.0, 1.0)
+                    val sample = when (sound) {
+                        "Clock" -> {
+                            val posInSec = (sampleIndex % sampleRate).toInt()
+                            if (posInSec < 180) {
+                                val env = 1.0 - (posInSec / 180.0)
+                                sin(2.0 * PI * 900.0 * posInSec / sampleRate) * env * 0.25
+                            } else {
+                                0.0
+                            }
+                        }
+                        "Cafe" -> {
+                            b0 = 0.98 * b0 + white * 0.02
+                            b1 = 0.92 * b1 + b0 * 0.08
+                            b1 * 0.65
+                        }
+                        "Forest" -> {
+                            b0 = 0.996 * b0 + white * 0.04
+                            val swell = 0.6 + 0.4 * sin(2.0 * PI * 0.12 * sampleIndex / sampleRate)
+                            b0 * swell * 0.35
+                        }
+                        else -> { // Rain
+                            b0 = 0.997 * b0 + white * 0.029
+                            b1 = 0.985 * b1 + white * 0.032
+                            b2 = 0.950 * b2 + white * 0.048
+                            (b0 + b1 + b2) * 0.14
+                        }
+                    }
+                    buf[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+                    sampleIndex++
+                }
+                if (focusAudioRunning) {
+                    track.write(buf, 0, buf.size)
+                }
+            }
+        }
+    }
+
+    private fun stopFocusAmbientSound() {
+        focusAudioRunning = false
+        try {
+            focusAudioThread?.join(200)
+        } catch (_: InterruptedException) {}
+        focusAudioThread = null
+        try {
+            focusAudioTrack?.pause()
+            focusAudioTrack?.flush()
+            focusAudioTrack?.release()
+        } catch (_: Exception) {}
+        focusAudioTrack = null
+    }
+
+    override fun onDestroy() {
+        stopFocusAmbientSound()
+        super.onDestroy()
     }
 
     override fun onRequestPermissionsResult(

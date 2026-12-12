@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../../data/local/database.dart';
 import '../../settings/application/preferences_provider.dart';
 import '../../tasks/application/tasks_provider.dart';
+import 'focus_audio_service.dart';
 
 enum FocusKind {
   focus('Focus', 25 * 60),
@@ -311,6 +312,7 @@ class FocusController extends Notifier<FocusState> {
   void setSound(String sound) {
     state = state.copyWith(selectedSound: sound);
     _persist();
+    unawaited(FocusAudioService.instance.setSound(sound));
   }
 
   void setKeepScreenOn(bool value) {
@@ -321,6 +323,10 @@ class FocusController extends Notifier<FocusState> {
   void startOrResume() {
     if (state.status == FocusStatus.running) return;
     final now = DateTime.now();
+    if (state.selectedSound != 'None' &&
+        FocusAudioService.instance.currentSound != state.selectedSound) {
+      unawaited(FocusAudioService.instance.setSound(state.selectedSound));
+    }
 
     if (state.kind == FocusKind.stopwatch) {
       final started = now.subtract(Duration(seconds: state.pausedRemainingSeconds));

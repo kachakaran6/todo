@@ -19,6 +19,10 @@ class ProjectEntity extends Equatable {
   bool get isArchived => project.isArchived;
   int get sortOrder => project.sortOrder;
 
+  /// True when the project should follow the active app accent color.
+  bool get usesThemeColor =>
+      colorHex == 'theme' || colorHex.toUpperCase() == '#4F46E5';
+
   /// Parses the hex color string (e.g. "#4F46E5") into a [Color].
   Color get color {
     try {
@@ -28,6 +32,10 @@ class ProjectEntity extends Equatable {
       return const Color(0xFF4F46E5);
     }
   }
+
+  /// Resolves the display color, using [themePrimary] when [usesThemeColor].
+  Color resolveColor(Color themePrimary) =>
+      usesThemeColor ? themePrimary : color;
 
   ProjectEntity copyWith({Project? project, int? taskCount}) {
     return ProjectEntity(

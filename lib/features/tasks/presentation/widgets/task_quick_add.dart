@@ -53,6 +53,7 @@ class _TaskQuickAddSheetState extends ConsumerState<TaskQuickAddSheet> {
   String? _dueTime;
   TaskPriority _priority = TaskPriority.none;
   String? _projectId;
+  String? _assignee;
   bool _showDetails = false;
   bool _addAnother = false;
   bool _submitting = false;
@@ -215,6 +216,76 @@ class _TaskQuickAddSheetState extends ConsumerState<TaskQuickAddSheet> {
     }
   }
 
+  Future<void> _pickAssignee() async {
+    final controller = TextEditingController(text: _assignee ?? '');
+    final existingTasks = ref.read(allActiveTasksProvider).valueOrNull ?? const [];
+    final recentAssignees = existingTasks
+        .map((t) => t.assignee)
+        .whereType<String>()
+        .where((a) => a.trim().isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+
+    final result = await showDialog<String?>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Assign task'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                hintText: 'Person name (e.g. Alex)',
+                prefixIcon: Icon(Icons.person_outline_rounded),
+              ),
+              onSubmitted: (v) => Navigator.of(ctx).pop(v.trim()),
+            ),
+            if (recentAssignees.isNotEmpty) ...[
+              const SizedBox(height: AppTokens.s3),
+              Wrap(
+                spacing: AppTokens.s2,
+                runSpacing: AppTokens.s2,
+                children: [
+                  for (final name in recentAssignees.take(6))
+                    ActionChip(
+                      label: Text(name),
+                      onPressed: () => Navigator.of(ctx).pop(name),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          if (_assignee != null)
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(''),
+              child: const Text('Unassign'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result != null && mounted) {
+      setState(() {
+        _assignee = result.isEmpty ? null : result;
+      });
+    }
+  }
+
   Color _priorityColor(TmColors tm, TaskPriority p) => switch (p) {
         TaskPriority.urgent || TaskPriority.high => tm.destructive,
         TaskPriority.medium => tm.warning,
@@ -263,6 +334,7 @@ class _TaskQuickAddSheetState extends ConsumerState<TaskQuickAddSheet> {
         projectId: finalProject,
         urgentOverride: urgentOverride,
         importantOverride: importantOverride,
+        assignee: _assignee,
       );
       for (final st in _pendingSubtasks) {
         if (st.trim().isNotEmpty) {
@@ -276,6 +348,7 @@ class _TaskQuickAddSheetState extends ConsumerState<TaskQuickAddSheet> {
         _notesController.clear();
         _subtaskController.clear();
         setState(() {
+          _assignee = null;
           _pendingSubtasks.clear();
           _parsed = const ParsedTaskInput(cleanTitle: '');
           _submitting = false;
@@ -435,6 +508,16 @@ class _TaskQuickAddSheetState extends ConsumerState<TaskQuickAddSheet> {
                   icon: Icons.folder_outlined,
                   selected: _projectId != null,
                   onTap: _pickProject,
+                ),
+                const SizedBox(width: AppTokens.s2),
+                TmChip(
+                  label: _assignee ?? 'Assign',
+                  icon: Icons.person_outline_rounded,
+                  selected: _assignee != null,
+                  onTap: _pickAssignee,
+                  onClear: _assignee != null
+                      ? () => setState(() => _assignee = null)
+                      : null,
                 ),
               ],
             ),

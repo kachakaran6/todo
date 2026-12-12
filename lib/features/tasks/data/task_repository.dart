@@ -43,6 +43,11 @@ class TaskRepository {
   // One-shot queries
   // ──────────────────────────────────────────────────────────────────────────
 
+  Stream<TaskEntity?> watchTask(String id) =>
+      _db.tasksDao.watchTask(id).asyncMap(
+            (t) => t == null ? null : _enrichTask(t),
+          );
+
   Future<TaskEntity?> getTask(String id) async {
     final task = await _db.tasksDao.getTask(id);
     if (task == null) return null;
@@ -77,6 +82,7 @@ class TaskRepository {
     bool? urgentOverride,
     bool? importantOverride,
     DateTime? remindAt,
+    String? assignee,
   }) async {
     final id = _uuid.v4();
     await _db.tasksDao.insertTask(
@@ -94,6 +100,7 @@ class TaskRepository {
         urgentOverride: Value(urgentOverride),
         importantOverride: Value(importantOverride),
         remindAt: Value(remindAt),
+        assignee: Value(assignee),
       ),
     );
     return id;
@@ -120,6 +127,8 @@ class TaskRepository {
     bool clearOverrides = false,
     DateTime? remindAt,
     bool clearRemindAt = false,
+    String? assignee,
+    bool clearAssignee = false,
   }) async {
     await _db.tasksDao.updateTask(
       TasksCompanion(
@@ -165,6 +174,11 @@ class TaskRepository {
             ? const Value(null)
             : remindAt != null
                 ? Value(remindAt)
+                : const Value.absent(),
+        assignee: clearAssignee
+            ? const Value(null)
+            : assignee != null
+                ? Value(assignee)
                 : const Value.absent(),
         updatedAt: Value(DateTime.now()),
       ),

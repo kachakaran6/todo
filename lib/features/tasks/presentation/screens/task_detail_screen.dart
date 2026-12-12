@@ -9,6 +9,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../data/local/database.dart';
 import '../../../../ui/ui.dart';
+import '../../../matrix/domain/matrix_classifier.dart';
 import '../../../projects/application/projects_provider.dart';
 import '../../application/tasks_provider.dart';
 import '../../domain/task_entity.dart';
@@ -166,14 +167,87 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
             projectId: picked == '__inbox__' ? null : picked,
             clearProject: picked == '__inbox__',
           );
-      ref.invalidate(singleTaskProvider(widget.taskId));
+    }
+  }
+
+  Future<void> _pickAssignee(TaskEntity task) async {
+    final controller = TextEditingController(text: task.assignee ?? '');
+    final existingTasks = ref.read(allActiveTasksProvider).valueOrNull ?? const [];
+    final recentAssignees = existingTasks
+        .map((t) => t.assignee)
+        .whereType<String>()
+        .where((a) => a.trim().isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
+
+    final result = await showDialog<String?>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Assign task'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                hintText: 'Person name (e.g. Alex)',
+                prefixIcon: Icon(Icons.person_outline_rounded),
+              ),
+              onSubmitted: (v) => Navigator.of(ctx).pop(v.trim()),
+            ),
+            if (recentAssignees.isNotEmpty) ...[
+              const SizedBox(height: AppTokens.s3),
+              Wrap(
+                spacing: AppTokens.s2,
+                runSpacing: AppTokens.s2,
+                children: [
+                  for (final name in recentAssignees.take(6))
+                    ActionChip(
+                      label: Text(name),
+                      onPressed: () => Navigator.of(ctx).pop(name),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          if (task.hasAssignee)
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(''),
+              child: const Text('Unassign'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result != null && mounted) {
+      await ref.read(taskRepositoryProvider).updateTask(
+            id: task.id,
+            assignee: result.isEmpty ? null : result,
+            clearAssignee: result.isEmpty,
+          );
     }
   }
 
   Future<void> _moveToQuadrant(TaskEntity task) async {
     final tm = context.tm;
+    final cs = context.cs;
     final tt = context.tt;
     final repo = ref.read(taskRepositoryProvider);
+    final current = classifyTask(task);
 
     await showTmSheet<void>(
       context: context,
@@ -194,6 +268,9 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
               title: 'Do first',
               subtitle: 'Urgent and important',
               leading: _Dot(color: tm.q1),
+              trailing: current == MatrixBucket.doFirst
+                  ? Icon(Icons.check_rounded, color: cs.primary)
+                  : null,
               onTap: () async {
                 Navigator.of(ctx).pop();
                 await repo.updateTask(
@@ -201,12 +278,18 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                   urgentOverride: true,
                   importantOverride: true,
                 );
+                if (mounted) {
+                  showTmSnack(context, 'Moved to Do first');
+                }
               },
             ),
             TmListRow(
               title: 'Schedule',
               subtitle: 'Important, not urgent',
               leading: _Dot(color: tm.q2),
+              trailing: current == MatrixBucket.schedule
+                  ? Icon(Icons.check_rounded, color: cs.primary)
+                  : null,
               onTap: () async {
                 Navigator.of(ctx).pop();
                 await repo.updateTask(
@@ -214,12 +297,18 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                   urgentOverride: false,
                   importantOverride: true,
                 );
+                if (mounted) {
+                  showTmSnack(context, 'Moved to Schedule');
+                }
               },
             ),
             TmListRow(
               title: 'Delegate',
               subtitle: 'Urgent, not important',
               leading: _Dot(color: tm.q3),
+              trailing: current == MatrixBucket.delegate
+                  ? Icon(Icons.check_rounded, color: cs.primary)
+                  : null,
               onTap: () async {
                 Navigator.of(ctx).pop();
                 await repo.updateTask(
@@ -227,12 +316,18 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                   urgentOverride: true,
                   importantOverride: false,
                 );
+                if (mounted) {
+                  showTmSnack(context, 'Moved to Delegate');
+                }
               },
             ),
             TmListRow(
               title: 'Someday',
               subtitle: 'Not urgent, not important',
               leading: _Dot(color: tm.q4),
+              trailing: current == MatrixBucket.someday
+                  ? Icon(Icons.check_rounded, color: cs.primary)
+                  : null,
               onTap: () async {
                 Navigator.of(ctx).pop();
                 await repo.updateTask(
@@ -240,6 +335,9 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                   urgentOverride: false,
                   importantOverride: false,
                 );
+                if (mounted) {
+                  showTmSnack(context, 'Moved to Someday');
+                }
               },
             ),
             TmListRow(
@@ -248,6 +346,9 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
               onTap: () async {
                 Navigator.of(ctx).pop();
                 await repo.updateTask(id: task.id, clearOverrides: true);
+                if (mounted) {
+                  showTmSnack(context, 'Reset to smart sort');
+                }
               },
             ),
           ],
@@ -525,6 +626,37 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                       ),
                       showChevron: true,
                       onTap: () => _pickProject(task),
+                    ),
+                    const Divider(),
+                    TmListRow(
+                      title: 'Assigned to',
+                      leading: Icon(Icons.person_outline_rounded,
+                          size: 20, color: tm.mutedFg),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            task.hasAssignee ? task.assignee! : 'Unassigned',
+                            style: tt.bodyMedium?.copyWith(
+                              color: task.hasAssignee ? tm.foreground : tm.mutedFg,
+                            ),
+                          ),
+                          if (task.hasAssignee) ...[
+                            const SizedBox(width: AppTokens.s1),
+                            IconButton(
+                              tooltip: 'Clear assignee',
+                              icon: Icon(Icons.close_rounded,
+                                  size: 18, color: tm.mutedFg),
+                              onPressed: () => repo.updateTask(
+                                id: task.id,
+                                clearAssignee: true,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      showChevron: !task.hasAssignee,
+                      onTap: () => _pickAssignee(task),
                     ),
                   ],
                 ),

@@ -1,6 +1,7 @@
-Introducing Mitra Intelligence — your offline-first AI meeting assistant in TaskMitra:
-• Continuous meeting recording with background service & crash recovery
-• Multilingual support: English, Hindi, Gujarati, Gujlish & Hinglish
-• Live AI notes: decisions, action items, deadlines, ideas & open questions
-• Convert detected action items directly into TaskMitra tasks
-• 100% free local AI (optional self-hosted Whisper & Ollama) — zero paid APIs
+TaskMitra 1.3.3 — Quality & Workflow Fixes:
+• Added task assignee option in Quick Add & Task Details
+• Fixed duplicate Add Task button on first launch in Inbox
+• Fixed Do First quadrant move keeping tasks open in projects and movable across quadrants
+• Fixed Projects page & progress bars to follow your selected theme color
+• Fixed live syncing when scheduling tasks for tomorrow and viewing task details
+• Fixed Focus mode background sound continuing smoothly after the timer ends

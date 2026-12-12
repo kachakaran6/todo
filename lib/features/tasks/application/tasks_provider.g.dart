@@ -426,24 +426,24 @@ class _ProjectTaskCountProviderElement
   String get projectId => (origin as ProjectTaskCountProvider).projectId;
 }
 
-String _$singleTaskHash() => r'903b7911c819280137daa4fd99851dc5433146c6';
+String _$singleTaskHash() => r'88d386a4236714a9be54b8e99f169b4a197dec09';
 
-/// Fetches a single task entity by ID.
+/// Watches a single task entity by ID so detail views stay live.
 ///
 /// Copied from [singleTask].
 @ProviderFor(singleTask)
 const singleTaskProvider = SingleTaskFamily();
 
-/// Fetches a single task entity by ID.
+/// Watches a single task entity by ID so detail views stay live.
 ///
 /// Copied from [singleTask].
 class SingleTaskFamily extends Family<AsyncValue<TaskEntity?>> {
-  /// Fetches a single task entity by ID.
+  /// Watches a single task entity by ID so detail views stay live.
   ///
   /// Copied from [singleTask].
   const SingleTaskFamily();
 
-  /// Fetches a single task entity by ID.
+  /// Watches a single task entity by ID so detail views stay live.
   ///
   /// Copied from [singleTask].
   SingleTaskProvider call(String taskId) {
@@ -472,11 +472,11 @@ class SingleTaskFamily extends Family<AsyncValue<TaskEntity?>> {
   String? get name => r'singleTaskProvider';
 }
 
-/// Fetches a single task entity by ID.
+/// Watches a single task entity by ID so detail views stay live.
 ///
 /// Copied from [singleTask].
-class SingleTaskProvider extends AutoDisposeFutureProvider<TaskEntity?> {
-  /// Fetches a single task entity by ID.
+class SingleTaskProvider extends AutoDisposeStreamProvider<TaskEntity?> {
+  /// Watches a single task entity by ID so detail views stay live.
   ///
   /// Copied from [singleTask].
   SingleTaskProvider(String taskId)
@@ -506,7 +506,7 @@ class SingleTaskProvider extends AutoDisposeFutureProvider<TaskEntity?> {
 
   @override
   Override overrideWith(
-    FutureOr<TaskEntity?> Function(SingleTaskRef provider) create,
+    Stream<TaskEntity?> Function(SingleTaskRef provider) create,
   ) {
     return ProviderOverride(
       origin: this,
@@ -523,7 +523,7 @@ class SingleTaskProvider extends AutoDisposeFutureProvider<TaskEntity?> {
   }
 
   @override
-  AutoDisposeFutureProviderElement<TaskEntity?> createElement() {
+  AutoDisposeStreamProviderElement<TaskEntity?> createElement() {
     return _SingleTaskProviderElement(this);
   }
 
@@ -543,13 +543,13 @@ class SingleTaskProvider extends AutoDisposeFutureProvider<TaskEntity?> {
 
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
-mixin SingleTaskRef on AutoDisposeFutureProviderRef<TaskEntity?> {
+mixin SingleTaskRef on AutoDisposeStreamProviderRef<TaskEntity?> {
   /// The parameter `taskId` of this provider.
   String get taskId;
 }
 
 class _SingleTaskProviderElement
-    extends AutoDisposeFutureProviderElement<TaskEntity?>
+    extends AutoDisposeStreamProviderElement<TaskEntity?>
     with SingleTaskRef {
   _SingleTaskProviderElement(super.provider);
 
@@ -690,7 +690,7 @@ class _TaskSearchResultsProviderElement
   String get query => (origin as TaskSearchResultsProvider).query;
 }
 
-String _$taskActionsHash() => r'497f279b1bf7b2450710e1d6bd90abc2e3848759';
+String _$taskActionsHash() => r'1b6d20cb93822e054410b37d3a00e1eee7c7c9a0';
 
 /// Exposes task mutation actions from the UI layer.
 ///

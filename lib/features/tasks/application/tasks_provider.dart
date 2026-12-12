@@ -77,10 +77,10 @@ Stream<int> projectTaskCount(Ref ref, String projectId) {
 // Single task provider
 // ──────────────────────────────────────────────────────────────────────────
 
-/// Fetches a single task entity by ID.
+/// Watches a single task entity by ID so detail views stay live.
 @riverpod
-Future<TaskEntity?> singleTask(Ref ref, String taskId) {
-  return ref.watch(taskRepositoryProvider).getTask(taskId);
+Stream<TaskEntity?> singleTask(Ref ref, String taskId) {
+  return ref.watch(taskRepositoryProvider).watchTask(taskId);
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -121,6 +121,7 @@ class TaskActions extends _$TaskActions {
     int priority = 0,
     String? projectId,
     int? estimatedMinutes,
+    String? assignee,
   }) async {
     state = const AsyncLoading();
     try {
@@ -133,6 +134,7 @@ class TaskActions extends _$TaskActions {
         priority: TaskPriority.fromValue(priority),
         projectId: projectId,
         estimatedMinutes: estimatedMinutes,
+        assignee: assignee,
       );
       state = const AsyncData(null);
       await _rebuildWidgets();
@@ -180,6 +182,8 @@ class TaskActions extends _$TaskActions {
     String? projectId,
     bool clearProject = false,
     int? estimatedMinutes,
+    String? assignee,
+    bool clearAssignee = false,
   }) async {
     await _repo.updateTask(
       id: id,
@@ -193,6 +197,8 @@ class TaskActions extends _$TaskActions {
       projectId: projectId,
       clearProject: clearProject,
       estimatedMinutes: estimatedMinutes,
+      assignee: assignee,
+      clearAssignee: clearAssignee,
     );
     await _rebuildWidgets();
   }

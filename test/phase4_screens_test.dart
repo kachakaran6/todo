@@ -128,5 +128,9 @@ void main() {
       () => db.tasksDao.getTask('t-detail'),
     );
     expect(saved?.title, 'Updated title');
+
+    // Flush Drift StreamQueryStore.markAsClosed 0ms timer
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 50));
   });
 }

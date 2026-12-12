@@ -450,6 +450,52 @@ class _MatrixScreenState extends ConsumerState<MatrixScreen> {
     );
   }
 
+  void _openQuadrantSheet(TaskEntity task, MatrixBucket current) {
+    final tm = context.tm;
+    final cs = context.cs;
+    final tt = context.tt;
+
+    showTmSheet<void>(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppTokens.s4,
+          0,
+          AppTokens.s4,
+          AppTokens.s4,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Move to quadrant', style: tt.headlineMedium),
+            const SizedBox(height: AppTokens.s2),
+            for (final b in MatrixBucket.values)
+              TmListRow(
+                title: b.title,
+                subtitle: b.subtitle,
+                leading: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: _bucketColor(tm, b),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                trailing: current == b
+                    ? Icon(Icons.check_rounded, color: cs.primary)
+                    : null,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _moveTaskToBucket(task, b);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSingleBucket(
     MatrixBucket bucket,
     List<TaskEntity> items,
@@ -474,10 +520,17 @@ class _MatrixScreenState extends ConsumerState<MatrixScreen> {
             title: items[i].title,
             isCompleted: items[i].isCompleted,
             density: density,
+            assigneeLabel: items[i].assignee,
             priorityLabel: items[i].priority == TaskPriority.none
                 ? null
                 : items[i].priority.label,
             priorityColor: _bucketColor(tm, bucket),
+            trailing: IconButton(
+              tooltip: 'Move to quadrant',
+              icon: Icon(Icons.swap_horiz_rounded, size: 18, color: tm.mutedFg),
+              onPressed: () => _openQuadrantSheet(items[i], bucket),
+            ),
+            onLongPress: () => _openQuadrantSheet(items[i], bucket),
             onToggle: () => _toggleComplete(items[i]),
             onTap: () => context.push('/task/${items[i].id}'),
           ),

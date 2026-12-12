@@ -530,11 +530,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                         : 'Inbox zero. Nice work.',
                     subtitle: _searchQuery.isNotEmpty
                         ? 'Try another search term.'
-                        : null,
-                    actionLabel: _searchQuery.isEmpty ? 'Add task' : null,
-                    onAction: _searchQuery.isEmpty
-                        ? () => showQuickAdd(context)
-                        : null,
+                        : 'Tap + below to add a task.',
                   ),
                 );
               }
@@ -609,6 +605,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                         subtaskSummary: task.hasSubtasks
                             ? '${task.completedSubtaskCount} of ${task.subtaskCount}'
                             : null,
+                        assigneeLabel: task.assignee,
                         onToggle: () => _completeWithUndo(task),
                         onLongPress: () {
                           HapticFeedback.mediumImpact();

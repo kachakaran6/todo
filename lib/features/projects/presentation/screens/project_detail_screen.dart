@@ -27,6 +27,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final tm = context.tm;
+    final cs = context.cs;
     final density = ref.watch(
       preferencesNotifierProvider.select((p) => p.taskDensity),
     );
@@ -47,7 +48,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                 width: 10,
                 height: 10,
                 decoration: BoxDecoration(
-                  color: project.color as Color,
+                  color: project.resolveColor(cs.primary) as Color,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -186,6 +187,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                     title: visible[i].title,
                     isCompleted: visible[i].isCompleted,
                     density: density,
+                    assigneeLabel: visible[i].assignee,
                     priorityLabel: visible[i].priority == TaskPriority.none
                         ? null
                         : visible[i].priority.label,

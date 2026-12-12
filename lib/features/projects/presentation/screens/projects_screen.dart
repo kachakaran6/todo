@@ -20,6 +20,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   bool _isGrid = true;
 
   static const _projectPalette = [
+    'theme', // Active app theme color
     '#CA2148', // rose
     '#107FB2', // sky
     '#218355', // green
@@ -32,7 +33,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
 
   void _openCreateOrRenameSheet({ProjectEntity? existing}) {
     final nameController = TextEditingController(text: existing?.name ?? '');
-    var selectedHex = existing?.colorHex ?? _projectPalette[1];
+    var selectedHex = existing?.colorHex ?? _projectPalette[0];
     final tt = context.tt;
     final tm = context.tm;
 
@@ -77,10 +78,14 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: _projectPalette.map((hex) {
-                      final color = Color(
-                        int.parse('FF${hex.replaceAll('#', '')}', radix: 16),
-                      );
-                      final isSelected = selectedHex == hex;
+                      final color = hex == 'theme'
+                          ? context.cs.primary
+                          : Color(
+                              int.parse('FF${hex.replaceAll('#', '')}', radix: 16),
+                            );
+                      final isSelected = selectedHex == hex ||
+                          (hex == 'theme' &&
+                              selectedHex.toUpperCase() == '#4F46E5');
                       return GestureDetector(
                         onTap: () => setSheetState(() => selectedHex = hex),
                         child: SizedBox(
@@ -255,6 +260,8 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
               }
 
               Widget buildProjectCard(ProjectEntity p) {
+                final cs = context.cs;
+                final projectColor = p.resolveColor(cs.primary);
                 final projectTasks =
                     allTasks.where((t) => t.projectId == p.id).toList();
                 final doneCount =
@@ -279,7 +286,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                             width: 10,
                             height: 10,
                             decoration: BoxDecoration(
-                              color: p.color,
+                              color: projectColor,
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -340,7 +347,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
                         ),
                       ),
                       const SizedBox(height: AppTokens.s2),
-                      TmProgressBar(value: progress, color: p.color),
+                      TmProgressBar(value: progress, color: projectColor),
                     ],
                   ),
                 );
