@@ -261,6 +261,46 @@ class _MitraRecordingScreenState extends ConsumerState<MitraRecordingScreen> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
+                    if (session.errorMessage != null) ...[
+                      const SizedBox(height: AppTokens.s2),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppTokens.s3,
+                          vertical: AppTokens.s2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tm.destructive.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(AppTokens.rSm),
+                          border: Border.all(
+                            color: tm.destructive.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.error_outline_rounded,
+                                size: 16, color: tm.destructive),
+                            const SizedBox(width: AppTokens.s2),
+                            Expanded(
+                              child: Text(
+                                session.errorMessage!,
+                                style: tt.bodySmall
+                                    ?.copyWith(color: tm.destructive),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Dismiss',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              icon: Icon(Icons.close_rounded,
+                                  size: 16, color: tm.destructive),
+                              onPressed: () => ref
+                                  .read(mitraSessionProvider.notifier)
+                                  .clearError(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: AppTokens.s3),
                     Row(
                       children: [
@@ -454,11 +494,24 @@ class _MitraRecordingScreenState extends ConsumerState<MitraRecordingScreen> {
                     Expanded(
                       child: TextField(
                         controller: _liveInputCtrl,
+                        textInputAction: TextInputAction.send,
                         decoration: const InputDecoration(
                           hintText:
                               'Add live spoken note (EN / HI / GU)...',
                           isDense: true,
                         ),
+                        onSubmitted: (val) async {
+                          final text = val.trim();
+                          if (text.isEmpty) return;
+                          _liveInputCtrl.clear();
+                          await ref
+                              .read(mitraSessionProvider.notifier)
+                              .addTranscriptText(
+                                meetingId: meetingId,
+                                text: text,
+                                speakerId: _selectedSpeaker,
+                              );
+                        },
                       ),
                     ),
                     const SizedBox(width: AppTokens.s2),

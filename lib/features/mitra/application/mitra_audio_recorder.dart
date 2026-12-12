@@ -95,6 +95,7 @@ abstract class MitraAudioRecorder {
     required String outputDir,
     required String title,
     int chunkSeconds = 30,
+    String language = 'en-IN',
   });
   Future<bool> pauseRecording();
   Future<bool> resumeRecording();
@@ -198,6 +199,7 @@ class PlatformMitraAudioRecorder implements MitraAudioRecorder {
     required String outputDir,
     required String title,
     int chunkSeconds = 30,
+    String language = 'en-IN',
   }) async {
     if (!_isSupportedMobile) return true;
     try {
@@ -206,6 +208,7 @@ class PlatformMitraAudioRecorder implements MitraAudioRecorder {
             'outputDir': outputDir,
             'title': title,
             'chunkSeconds': chunkSeconds,
+            'language': language,
           }) ??
           false;
     } catch (_) {

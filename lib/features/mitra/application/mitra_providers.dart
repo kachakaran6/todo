@@ -240,11 +240,18 @@ class MitraSessionController extends StateNotifier<MitraSessionState> {
       consentConfirmed: consentConfirmed,
     );
 
+    final languageTag = switch (preferredNotesLanguage) {
+      NotesLanguage.hi => 'hi-IN',
+      NotesLanguage.gu => 'gu-IN',
+      NotesLanguage.en => 'en-IN',
+    };
+
     final started = await _recorder.startRecording(
       meetingId: meetingId,
       outputDir: audioDirPath ?? '',
       title: cleanTitle,
       chunkSeconds: 30,
+      language: languageTag,
     );
 
     if (!started) {
@@ -269,10 +276,29 @@ class MitraSessionController extends StateNotifier<MitraSessionState> {
     return meetingId;
   }
 
+  Future<void> _flushPartialTranscript(String meetingId) async {
+    final pending = state.partialTranscript.trim();
+    if (pending.isEmpty) return;
+    state = state.copyWith(partialTranscript: '');
+    await addTranscriptText(
+      meetingId: meetingId,
+      text: pending,
+      startTimeSeconds: state.elapsedSeconds,
+      endTimeSeconds: state.elapsedSeconds,
+    );
+  }
+
+  void clearError() {
+    if (state.errorMessage != null) {
+      state = state.copyWith(clearError: true);
+    }
+  }
+
   Future<void> pauseMeeting() async {
     final id = state.activeMeetingId;
     if (id == null) return;
     await _recorder.pauseRecording();
+    await _flushPartialTranscript(id);
     await _repo.updateMeeting(
       meetingId: id,
       status: MeetingStatus.paused,
@@ -304,6 +330,7 @@ class MitraSessionController extends StateNotifier<MitraSessionState> {
     if (id == null) return;
 
     await _recorder.stopRecording();
+    await _flushPartialTranscript(id);
     state = state.copyWith(
       isRecording: false,
       isPaused: false,
@@ -460,7 +487,12 @@ class MitraSessionController extends StateNotifier<MitraSessionState> {
           state = state.copyWith(processingStatusText: event.status);
         }
       case MitraRecorderErrorEvent():
-        state = state.copyWith(errorMessage: event.message);
+        state = state.copyWith(
+          errorMessage: event.message,
+          isRecording: false,
+          micReady: false,
+          processingStatusText: event.message,
+        );
     }
   }
 
