@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../features/settings/application/preferences_provider.dart';
 import '../../features/tasks/application/tasks_provider.dart';
 import '../../features/widgets/application/widget_snapshot_service.dart';
+import '../../features/widgets/application/widget_sync_service.dart';
 import 'routes.dart';
 
 /// Root MaterialApp for TaskMitra.
@@ -19,19 +20,41 @@ class OrbitTodoApp extends ConsumerStatefulWidget {
   ConsumerState<OrbitTodoApp> createState() => _OrbitTodoAppState();
 }
 
-class _OrbitTodoAppState extends ConsumerState<OrbitTodoApp> {
+class _OrbitTodoAppState extends ConsumerState<OrbitTodoApp>
+    with WidgetsBindingObserver {
   Timer? _widgetSyncDebounce;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(widgetSyncServiceProvider).startListening();
+      }
+    });
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _widgetSyncDebounce?.cancel();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Refresh Drift streams in case a widget mutated orbit_todo.db while backgrounded
+      ref.read(widgetSyncServiceProvider).markDatabaseTablesUpdated();
+    }
+  }
+
   void _scheduleWidgetSync() {
     _widgetSyncDebounce?.cancel();
-    _widgetSyncDebounce = Timer(const Duration(milliseconds: 400), () {
+    _widgetSyncDebounce = Timer(const Duration(milliseconds: 150), () {
       if (mounted) {
+        ref.read(widgetSyncServiceProvider).notifyWidgetsDataChanged();
         ref.read(widgetSnapshotServiceProvider).rebuildAllSnapshots();
       }
     });
@@ -46,8 +69,11 @@ class _OrbitTodoAppState extends ConsumerState<OrbitTodoApp> {
       preferencesNotifierProvider.select((p) => p.accentTheme),
     );
 
-    // Debounced auto-sync for home screen widgets on database changes
+    // Debounced auto-sync for home screen widgets on database & theme/accent changes
     ref.listen(allActiveTasksProvider, (_, _) {
+      _scheduleWidgetSync();
+    });
+    ref.listen(preferencesNotifierProvider, (_, _) {
       _scheduleWidgetSync();
     });
 

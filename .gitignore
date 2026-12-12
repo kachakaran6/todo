@@ -54,3 +54,4 @@ key.properties
 api-key.json
 **/api-key.json
 android/fastlane/api-key.json
+.env

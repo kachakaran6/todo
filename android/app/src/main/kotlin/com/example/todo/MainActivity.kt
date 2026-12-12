@@ -19,6 +19,9 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import com.taskmitra.application.widget.WidgetRefreshWorker
+import com.taskmitra.application.widget.WidgetSyncBridge
+import com.taskmitra.application.widget.WidgetUndoStore
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.taskmitra.application/ecosystem"
@@ -37,6 +40,31 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        WidgetRefreshWorker.ensureScheduled(this)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WidgetSyncBridge.METHOD_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "notifyDataChanged" -> {
+                        WidgetUndoStore.pruneExpired(this)
+                        WidgetSyncBridge.refreshAllWidgets(this)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, WidgetSyncBridge.EVENT_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    WidgetSyncBridge.setEventSink(events)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    WidgetSyncBridge.setEventSink(null)
+                }
+            })
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
