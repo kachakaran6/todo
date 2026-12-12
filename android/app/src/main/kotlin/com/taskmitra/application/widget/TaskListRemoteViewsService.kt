@@ -17,6 +17,7 @@ class TaskListRemoteViewsService : RemoteViewsService() {
         const val MODE_TODAY = "today"
         const val MODE_INBOX = "inbox"
         const val MODE_PROJECT = "project"
+        const val MODE_UPCOMING = "upcoming"
     }
 
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
@@ -73,6 +74,13 @@ private class TaskListRemoteViewsFactory(
                 if (!projectId.isNullOrBlank()) {
                     val tasks = db.getProjectTasks(projectId, config.showCompleted, pendingUndoIds)
                     tasks.forEach { items.add(ListRowItem.Task(it)) }
+                }
+            }
+            TaskListRemoteViewsService.MODE_UPCOMING -> {
+                val groups = db.getUpcoming7Days()
+                for (group in groups) {
+                    items.add(ListRowItem.Section(group.label, isOverdue = false))
+                    group.tasks.forEach { items.add(ListRowItem.Task(it)) }
                 }
             }
             else -> {

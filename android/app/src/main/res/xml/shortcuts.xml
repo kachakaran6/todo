@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_add"
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_add"
+        android:shortcutShortLabel="@string/shortcut_add_task"
+        android:shortcutLongLabel="@string/shortcut_add_task">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.taskmitra.application"
+            android:targetClass="com.taskmitra.application.widget.QuickAddDialogActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="start_focus"
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_play"
+        android:shortcutShortLabel="@string/shortcut_start_focus"
+        android:shortcutLongLabel="@string/shortcut_start_focus">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="orbit://app/focus"
+            android:targetPackage="com.taskmitra.application"
+            android:targetClass="com.taskmitra.application.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="today_view"
+        android:enabled="true"
+        android:icon="@drawable/ic_widget_checkbox_checked"
+        android:shortcutShortLabel="@string/shortcut_today"
+        android:shortcutLongLabel="@string/shortcut_today">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="orbit://app/today"
+            android:targetPackage="com.taskmitra.application"
+            android:targetClass="com.taskmitra.application.MainActivity" />
+    </shortcut>
+</shortcuts>
