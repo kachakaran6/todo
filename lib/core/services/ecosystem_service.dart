@@ -71,11 +71,15 @@ class EcosystemService {
   static Future<bool> shareApp() async {
     final meta = await getAppMetadata();
     final text = buildShareMessage(meta);
+    return shareText(text, subject: meta.appName);
+  }
+
+  static Future<bool> shareText(String text, {String subject = 'TaskMitra'}) async {
     if (kIsWeb || !Platform.isAndroid) return false;
     try {
       final ok = await _channel.invokeMethod<bool>('shareApp', {
         'text': text,
-        'subject': meta.appName,
+        'subject': subject,
       });
       return ok ?? false;
     } catch (_) {

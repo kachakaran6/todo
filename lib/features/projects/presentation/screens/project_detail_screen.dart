@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../ui/ui.dart';
+import '../../../mitra/application/mitra_providers.dart';
 import '../../../settings/application/preferences_provider.dart';
 import '../../../tasks/application/tasks_provider.dart';
 import '../../../tasks/domain/task_priority.dart';
@@ -33,6 +34,7 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
     );
     final projectsAsync = ref.watch(projectsProvider);
     final tasksAsync = ref.watch(projectTasksProvider(widget.projectId));
+    final meetingsAsync = ref.watch(projectMeetingsProvider(widget.projectId));
 
     final project = projectsAsync.valueOrNull?.cast<dynamic>().firstWhere(
           (p) => p.id == widget.projectId,
@@ -223,6 +225,92 @@ class _ProjectDetailScreenState extends ConsumerState<ProjectDetailScreen> {
                   if (i < visible.length - 1)
                     const SizedBox(height: AppTokens.s2),
                 ],
+              const SizedBox(height: AppTokens.s5),
+              Row(
+                children: [
+                  const Expanded(
+                    child: TmSectionHeader(
+                      title: 'Meeting Notes',
+                      padding: EdgeInsets.zero,
+                    ),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.note_add_outlined, size: 16),
+                    label: const Text('New Note'),
+                    onPressed: () async {
+                      final created = await ref
+                          .read(mitraRepositoryProvider)
+                          .createManualMeetingNote(
+                            title: '${project?.name ?? 'Project'} Meeting',
+                            projectId: widget.projectId,
+                          );
+                      if (context.mounted) {
+                        context.push('/mitra/meeting/${created.id}');
+                      }
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppTokens.s2),
+              meetingsAsync.when(
+                loading: () => const TmSkeletonList(count: 2),
+                error: (_, _) => TmErrorState(
+                  message: 'Could not load meeting notes.',
+                  onRetry: () =>
+                      ref.invalidate(projectMeetingsProvider(widget.projectId)),
+                ),
+                data: (meetings) {
+                  if (meetings.isEmpty) {
+                    return const TmCard(
+                      child: Text('No meeting notes linked to this project yet.'),
+                    );
+                  }
+                  return Column(
+                    children: [
+                      for (var i = 0; i < meetings.length; i++) ...[
+                        TmCard(
+                          onTap: () =>
+                              context.push('/mitra/meeting/${meetings[i].id}'),
+                          child: Row(
+                            children: [
+                              Icon(Icons.event_note_rounded,
+                                  size: 20, color: cs.primary),
+                              const SizedBox(width: AppTokens.s3),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      meetings[i].title,
+                                      style: context.tt.titleSmall,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    Text(
+                                      meetings[i]
+                                          .startedAt
+                                          .toLocal()
+                                          .toString()
+                                          .split('.')
+                                          .first,
+                                      style: context.tt.bodySmall
+                                          ?.copyWith(color: tm.mutedFg),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(Icons.chevron_right_rounded,
+                                  color: tm.mutedFg),
+                            ],
+                          ),
+                        ),
+                        if (i < meetings.length - 1)
+                          const SizedBox(height: AppTokens.s2),
+                      ],
+                    ],
+                  );
+                },
+              ),
             ],
           );
         },

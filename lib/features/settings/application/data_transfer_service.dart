@@ -19,9 +19,14 @@ class DataTransferService {
     final smartLists = await _db.select(_db.smartLists).get();
     final customFields = await _db.select(_db.customFieldDefinitions).get();
     final sessions = await _db.select(_db.focusSessions).get();
+    final meetings = await _db.select(_db.meetings).get();
+    final meetingNotes = await _db.select(_db.meetingNotes).get();
+    final meetingActionItems = await _db.select(_db.meetingActionItems).get();
+    final meetingSegments =
+        await _db.select(_db.meetingTranscriptSegments).get();
 
     final Map<String, dynamic> exportData = {
-      'version': 2,
+      'version': 3,
       'exportedAt': DateTime.now().toIso8601String(),
       'projects': projects
           .map((p) => {
@@ -96,6 +101,65 @@ class DataTransferService {
                 'projectId': cf.projectId,
               })
           .toList(),
+      'meetings': meetings
+          .map((m) => {
+                'id': m.id,
+                'projectId': m.projectId,
+                'title': m.title,
+                'preferredNotesLanguage': m.preferredNotesLanguage,
+                'detectedLanguagesJson': m.detectedLanguagesJson,
+                'status': m.status,
+                'startedAt': m.startedAt.toIso8601String(),
+                'endedAt': m.endedAt?.toIso8601String(),
+                'durationSeconds': m.durationSeconds,
+                'executiveSummary': m.executiveSummary,
+                'speakerMapJson': m.speakerMapJson,
+                'consentConfirmed': m.consentConfirmed,
+                'attendees': m.attendees,
+                'agenda': m.agenda,
+                'notesBody': m.notesBody,
+                'decisionsBody': m.decisionsBody,
+                'isDeleted': m.isDeleted,
+              })
+          .toList(),
+      'meetingNotes': meetingNotes
+          .map((n) => {
+                'id': n.id,
+                'meetingId': n.meetingId,
+                'category': n.category,
+                'content': n.content,
+                'importance': n.importance,
+                'sourceSegmentIdsJson': n.sourceSegmentIdsJson,
+                'historyJson': n.historyJson,
+                'isEdited': n.isEdited,
+              })
+          .toList(),
+      'meetingActionItems': meetingActionItems
+          .map((a) => {
+                'id': a.id,
+                'meetingId': a.meetingId,
+                'taskId': a.taskId,
+                'title': a.title,
+                'description': a.description,
+                'assignee': a.assignee,
+                'dueDate': a.dueDate?.toIso8601String(),
+                'dueDateText': a.dueDateText,
+                'status': a.status,
+                'sourceSegmentIdsJson': a.sourceSegmentIdsJson,
+              })
+          .toList(),
+      'meetingTranscriptSegments': meetingSegments
+          .map((s) => {
+                'id': s.id,
+                'meetingId': s.meetingId,
+                'sequenceNumber': s.sequenceNumber,
+                'speakerId': s.speakerId,
+                'startTimeSeconds': s.startTimeSeconds,
+                'endTimeSeconds': s.endTimeSeconds,
+                'originalText': s.originalText,
+                'detectedLanguage': s.detectedLanguage,
+              })
+          .toList(),
     };
 
     return const JsonEncoder.withIndent('  ').convert(exportData);
@@ -108,7 +172,7 @@ class DataTransferService {
       throw const FormatException('Backup root must be a JSON object.');
     }
     final version = decoded['version'];
-    if (version is! int || version < 1 || version > 2) {
+    if (version is! int || version < 1 || version > 3) {
       throw const FormatException('Unsupported backup version.');
     }
     if (decoded['tasks'] is! List) {
@@ -119,6 +183,11 @@ class DataTransferService {
 
     await _db.transaction(() async {
       if (overwrite) {
+        await _db.delete(_db.meetingActionItems).go();
+        await _db.delete(_db.meetingNotes).go();
+        await _db.delete(_db.meetingTranscriptSegments).go();
+        await _db.delete(_db.meetingChunks).go();
+        await _db.delete(_db.meetings).go();
         await _db.delete(_db.focusSessions).go();
         await _db.delete(_db.subtasks).go();
         await _db.delete(_db.tasks).go();
@@ -211,6 +280,101 @@ class DataTransferService {
                 endedAt: DateTime.parse(item['endedAt'] as String),
                 plannedSeconds: item['plannedSeconds'] as int,
                 completed: Value((item['completed'] as bool?) ?? true),
+              ),
+            );
+      }
+
+      final List meetings = (decoded['meetings'] as List?) ?? const [];
+      for (final item in meetings) {
+        if (item is! Map<String, dynamic>) continue;
+        await _db.into(_db.meetings).insertOnConflictUpdate(
+              MeetingsCompanion.insert(
+                id: item['id'] as String,
+                projectId: Value(item['projectId'] as String?),
+                title: item['title'] as String,
+                preferredNotesLanguage: Value(
+                    (item['preferredNotesLanguage'] as String?) ?? 'en'),
+                detectedLanguagesJson: Value(
+                    (item['detectedLanguagesJson'] as String?) ?? '[]'),
+                status: Value((item['status'] as String?) ?? 'completed'),
+                startedAt: DateTime.parse(item['startedAt'] as String),
+                endedAt: Value(item['endedAt'] != null
+                    ? DateTime.parse(item['endedAt'] as String)
+                    : null),
+                durationSeconds:
+                    Value((item['durationSeconds'] as int?) ?? 0),
+                executiveSummary: Value(item['executiveSummary'] as String?),
+                speakerMapJson:
+                    Value((item['speakerMapJson'] as String?) ?? '{}'),
+                consentConfirmed:
+                    Value((item['consentConfirmed'] as bool?) ?? false),
+                attendees: Value(item['attendees'] as String?),
+                agenda: Value(item['agenda'] as String?),
+                notesBody: Value(item['notesBody'] as String?),
+                decisionsBody: Value(item['decisionsBody'] as String?),
+                isDeleted: Value((item['isDeleted'] as bool?) ?? false),
+              ),
+            );
+      }
+
+      final List meetingNotes = (decoded['meetingNotes'] as List?) ?? const [];
+      for (final item in meetingNotes) {
+        if (item is! Map<String, dynamic>) continue;
+        await _db.into(_db.meetingNotes).insertOnConflictUpdate(
+              MeetingNotesCompanion.insert(
+                id: item['id'] as String,
+                meetingId: item['meetingId'] as String,
+                category: item['category'] as String,
+                content: item['content'] as String,
+                importance: Value((item['importance'] as String?) ?? 'normal'),
+                sourceSegmentIdsJson: Value(
+                    (item['sourceSegmentIdsJson'] as String?) ?? '[]'),
+                historyJson: Value((item['historyJson'] as String?) ?? '[]'),
+                isEdited: Value((item['isEdited'] as bool?) ?? false),
+              ),
+            );
+      }
+
+      final List meetingActions =
+          (decoded['meetingActionItems'] as List?) ?? const [];
+      for (final item in meetingActions) {
+        if (item is! Map<String, dynamic>) continue;
+        await _db.into(_db.meetingActionItems).insertOnConflictUpdate(
+              MeetingActionItemsCompanion.insert(
+                id: item['id'] as String,
+                meetingId: item['meetingId'] as String,
+                taskId: Value(item['taskId'] as String?),
+                title: item['title'] as String,
+                description: Value(item['description'] as String?),
+                assignee: Value(item['assignee'] as String?),
+                dueDate: Value(item['dueDate'] != null
+                    ? DateTime.parse(item['dueDate'] as String)
+                    : null),
+                dueDateText: Value(item['dueDateText'] as String?),
+                status: Value(
+                    (item['status'] as String?) ?? 'pending_confirmation'),
+                sourceSegmentIdsJson: Value(
+                    (item['sourceSegmentIdsJson'] as String?) ?? '[]'),
+              ),
+            );
+      }
+
+      final List meetingSegments =
+          (decoded['meetingTranscriptSegments'] as List?) ?? const [];
+      for (final item in meetingSegments) {
+        if (item is! Map<String, dynamic>) continue;
+        await _db.into(_db.meetingTranscriptSegments).insertOnConflictUpdate(
+              MeetingTranscriptSegmentsCompanion.insert(
+                id: item['id'] as String,
+                meetingId: item['meetingId'] as String,
+                sequenceNumber: item['sequenceNumber'] as int,
+                speakerId: Value((item['speakerId'] as String?) ?? 'Speaker 1'),
+                startTimeSeconds:
+                    Value((item['startTimeSeconds'] as int?) ?? 0),
+                endTimeSeconds: Value((item['endTimeSeconds'] as int?) ?? 0),
+                originalText: item['originalText'] as String,
+                detectedLanguage:
+                    Value((item['detectedLanguage'] as String?) ?? 'en'),
               ),
             );
       }
