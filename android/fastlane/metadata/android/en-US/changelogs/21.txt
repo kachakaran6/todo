@@ -1,0 +1,4 @@
+TaskMitra 1.3.5 (Build 21) — Meeting Notes Fix & Polish:
+• Fixed Meeting Notes chunk queue processing, native recording error surfacing, and Android 13+ live STT conflicts
+• Added standalone New Meeting Note creation, debounced 400ms autosave, attendees, agenda, bullets & checkboxes, and decisions
+• Added one-tap line/checkbox-to-task conversion with live task completion sync, project integration, Undo delete, and JSON backup/restore

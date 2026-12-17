@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.5+21
+- **Meeting Notes Fix**: Fixed `_drainChunkQueue()` dropping pending/final audio chunks when `activeMeetingId` is `null`, surfaced native `PlatformException` errors in `PlatformMitraAudioRecorder`, resolved Android 13+ `SpeechRecognizer` mic conflicts, and fixed infinite loading/missing-state UI in `MitraReportScreen` and `MitraDashboardScreen`.
+- **Meeting Notes Editor & Workflow**: Added standalone **New Meeting Note** creation without recording, 400ms debounced autosave, `attendees`, `agenda`, rich `notesBody` (bullets & interactive checkboxes), `decisionsBody`, date sorting, soft-delete with Undo, and Markdown share/copy.
+- **Task, Project & Backup Integration**: Added one-tap line/checkbox-to-task conversion with live task completion sync, linked **Meeting Notes** inside `ProjectDetailScreen`, Drift v7 schema migration, and full meeting data in JSON backup/restore (`version: 3`).
+
 ## 1.3.4+19
 - **Mitra Audio Capture**: Added `AudioRecord` source fallback (`MIC` → `VOICE_RECOGNITION` → `DEFAULT`) in `MitraRecordingService` for reliable initialization across Android devices.
 - **Mitra Live Speech-to-Text**: Fixed `ParcelFileDescriptor` read-end cleanup after `SpeechRecognizer.startListening`, added automatic fallback to direct STT when `EXTRA_AUDIO_SOURCE` is rejected, added locale fallback, and flushed buffered partial transcripts on silence, pause, and end meeting.
