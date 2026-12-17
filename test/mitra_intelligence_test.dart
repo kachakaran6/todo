@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqlite3/sqlite3.dart' as sql;
 import 'package:orbit_todo/core/theme/app_theme.dart';
 import 'package:orbit_todo/core/theme/app_tokens.dart';
 import 'package:orbit_todo/data/local/database.dart';
@@ -18,7 +19,10 @@ import 'package:orbit_todo/features/mitra/domain/mitra_models.dart';
 import 'package:orbit_todo/features/mitra/presentation/screens/mitra_dashboard_screen.dart';
 import 'package:orbit_todo/features/mitra/presentation/screens/mitra_recording_screen.dart';
 import 'package:orbit_todo/features/mitra/presentation/screens/mitra_report_screen.dart';
+import 'package:orbit_todo/features/projects/data/project_repository.dart';
+import 'package:orbit_todo/features/settings/application/data_transfer_service.dart';
 import 'package:orbit_todo/features/tasks/application/tasks_provider.dart';
+import 'package:orbit_todo/features/tasks/data/task_repository.dart';
 
 void main() {
   setUpAll(() {
@@ -267,7 +271,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('UI Test Meeting'), findsOneWidget);
-      expect(find.text('Executive Summary'), findsOneWidget);
+      expect(find.text('Agenda'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 50));
@@ -370,6 +374,218 @@ void main() {
 
       controller.clearError();
       expect(container.read(mitraSessionProvider).errorMessage, isNull);
+    });
+
+    test('retryPendingChunks processes chunks even when activeMeetingId is null',
+        () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final fakeRecorder = _FakeMitraAudioRecorder();
+      final container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          mitraSessionProvider.overrideWith(
+            (ref) => MitraSessionController(ref, recorder: fakeRecorder),
+          ),
+        ],
+      );
+      addTearDown(() {
+        fakeRecorder.dispose();
+        container.dispose();
+      });
+
+      final repo = container.read(mitraRepositoryProvider);
+      final meeting = await repo.createMeeting(title: 'Offline Chunk Meeting');
+      final chunk = await repo.upsertChunk(
+        meetingId: meeting.id,
+        sequenceNumber: 1,
+        filePath: '/nonexistent/chunk_0001.wav',
+        startOffsetSeconds: 0,
+        endOffsetSeconds: 30,
+        durationSeconds: 30,
+      );
+      expect(chunk.retryCount, 0);
+
+      // activeMeetingId is null (no active recording)
+      expect(container.read(mitraSessionProvider).activeMeetingId, isNull);
+
+      await container
+          .read(mitraSessionProvider.notifier)
+          .retryPendingChunks(meeting.id);
+
+      final updatedChunk = await repo.getChunkById(chunk.id);
+      expect(updatedChunk, isNotNull);
+      // Since no Whisper server is configured, chunk stays pending with retryCount incremented (proving it was processed, not skipped!)
+      expect(updatedChunk!.retryCount, 1);
+    });
+  });
+
+  group('Meeting Notes Regression & Integration', () {
+    test('AppDatabase migrates v6 to v7 preserving meetings and adding new fields',
+        () async {
+      final raw = sql.sqlite3.openInMemory();
+      raw.execute('''
+        CREATE TABLE tasks (
+          id TEXT NOT NULL PRIMARY KEY,
+          title TEXT NOT NULL,
+          notes TEXT,
+          is_completed INTEGER NOT NULL DEFAULT 0,
+          completed_at INTEGER,
+          due_date INTEGER,
+          due_time TEXT,
+          priority INTEGER NOT NULL DEFAULT 0,
+          project_id TEXT,
+          recurrence_rule TEXT,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          urgent_override INTEGER,
+          important_override INTEGER,
+          focus_sessions INTEGER NOT NULL DEFAULT 0,
+          remind_at INTEGER,
+          assignee TEXT,
+          is_archived INTEGER NOT NULL DEFAULT 0,
+          is_deleted INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE meetings (
+          id TEXT NOT NULL PRIMARY KEY,
+          project_id TEXT,
+          title TEXT NOT NULL,
+          preferred_notes_language TEXT NOT NULL DEFAULT 'en',
+          detected_languages_json TEXT NOT NULL DEFAULT '[]',
+          status TEXT NOT NULL DEFAULT 'completed',
+          started_at INTEGER NOT NULL,
+          ended_at INTEGER,
+          duration_seconds INTEGER NOT NULL DEFAULT 0,
+          executive_summary TEXT,
+          audio_directory_path TEXT,
+          speaker_map_json TEXT NOT NULL DEFAULT '{}',
+          consent_confirmed INTEGER NOT NULL DEFAULT 0,
+          retention_days INTEGER,
+          created_at INTEGER NOT NULL DEFAULT 0,
+          updated_at INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT INTO meetings (id, title, started_at) VALUES ('m1', 'Legacy v6 Meeting', 1700000000);
+        PRAGMA user_version = 6;
+      ''');
+
+      final migrated = AppDatabase(NativeDatabase.opened(raw));
+      addTearDown(migrated.close);
+
+      final rows = await migrated.select(migrated.meetings).get();
+      expect(rows, hasLength(1));
+      expect(rows.first.title, 'Legacy v6 Meeting');
+      expect(rows.first.isDeleted, isFalse);
+      expect(rows.first.attendees, isNull);
+    });
+
+    test(
+        'manual note CRUD, undo delete, project link, task completion sync, and backup/restore',
+        () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final repo = MitraRepository(db);
+      final projectRepo = ProjectRepository(db);
+      final taskRepo = TaskRepository(db);
+      final transfer = DataTransferService(db);
+
+      final projectId = await projectRepo.createProject(name: 'Roadmap');
+      final note = await repo.createManualMeetingNote(
+        title: 'Q4 Planning',
+        projectId: projectId,
+        attendees: 'Karan, Priya',
+        agenda: 'Milestones',
+        notesBody: '- [ ] Finalize API spec\n• Review metrics',
+        decisionsBody: 'Ship v1.4 on Friday',
+      );
+
+      expect(note.title, 'Q4 Planning');
+      expect(note.attendees, 'Karan, Priya');
+      expect(note.projectId, projectId);
+
+      // Project link
+      final projectMeetings =
+          await repo.watchMeetingsForProject(projectId).first;
+      expect(projectMeetings.map((m) => m.id), contains(note.id));
+
+      // Create task from note line & sync completion
+      final taskId = await repo.createTaskFromNoteLine(
+        meetingId: note.id,
+        title: 'Finalize API spec',
+        projectId: projectId,
+      );
+      var completionMap =
+          await repo.watchLinkedTaskCompletionMap(note.id).first;
+      expect(completionMap[taskId], isFalse);
+
+      await taskRepo.toggleTaskCompleted(taskId, completed: true);
+      completionMap = await repo.watchLinkedTaskCompletionMap(note.id).first;
+      expect(completionMap[taskId], isTrue);
+
+      // Soft delete & Undo restore
+      await repo.softDeleteMeeting(note.id);
+      var all = await repo.watchAllMeetings().first;
+      expect(all.where((m) => m.id == note.id), isEmpty);
+
+      await repo.restoreMeeting(note.id);
+      all = await repo.watchAllMeetings().first;
+      expect(all.where((m) => m.id == note.id), hasLength(1));
+
+      // Backup & restore JSON round-trip
+      final backupJson = await transfer.exportToJson();
+      await transfer.importFromJson(backupJson, overwrite: true);
+
+      final restored = await repo.getMeeting(note.id);
+      expect(restored, isNotNull);
+      expect(restored!.title, 'Q4 Planning');
+      expect(restored.attendees, 'Karan, Priya');
+      expect(restored.decisionsBody, 'Ship v1.4 on Friday');
+    });
+
+    testWidgets('MitraReportScreen autosaves edits after 400ms and handles missing note',
+        (tester) async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final repo = MitraRepository(db);
+      final note = await repo.createManualMeetingNote(title: 'Initial Title');
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appDatabaseProvider.overrideWithValue(db)],
+          child: MaterialApp(
+            theme: buildTheme(dark: false, accent: AppAccent.violet),
+            home: MitraReportScreen(meetingId: note.id),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Initial Title'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Initial Title'),
+        'Updated Meeting Title',
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+
+      final updated = await repo.getMeeting(note.id);
+      expect(updated?.title, 'Updated Meeting Title');
+
+      // Missing meeting shows empty state instead of infinite spinner
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appDatabaseProvider.overrideWithValue(db)],
+          child: MaterialApp(
+            theme: buildTheme(dark: false, accent: AppAccent.violet),
+            home: const MitraReportScreen(meetingId: 'does-not-exist'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Meeting note not found'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.runAsync(() => db.close());
     });
   });
 }
