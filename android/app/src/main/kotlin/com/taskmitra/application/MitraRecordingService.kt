@@ -503,16 +503,8 @@ class MitraRecordingService : Service() {
                         if (error == SpeechRecognizer.ERROR_AUDIO ||
                             error == SpeechRecognizer.ERROR_CLIENT ||
                             error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                            if (sttUsePipe) {
-                                sttUsePipe = false
-                                emitEvent(mapOf(
-                                    "type" to "stt_status",
-                                    "meetingId" to meetingId,
-                                    "status" to "Switching to direct Live Speech-to-Text..."
-                                ))
-                                scheduleNextListen(250L)
-                                return
-                            }
+                            // On Android 13+, AudioRecord holds the mic so direct mic STT conflicts;
+                            // retry pipe briefly before falling back to offline chunk recording.
                             if (sttAudioRetryCount < 2) {
                                 sttAudioRetryCount++
                                 scheduleNextListen(600L)

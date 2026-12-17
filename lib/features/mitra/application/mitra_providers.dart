@@ -60,6 +60,18 @@ final meetingChunksProvider =
   return ref.watch(mitraRepositoryProvider).watchChunks(meetingId);
 });
 
+final projectMeetingsProvider =
+    StreamProvider.family<List<MeetingEntity>, String>((ref, projectId) {
+  return ref.watch(mitraRepositoryProvider).watchMeetingsForProject(projectId);
+});
+
+final linkedTaskCompletionProvider =
+    StreamProvider.family<Map<String, bool>, String>((ref, meetingId) {
+  return ref
+      .watch(mitraRepositoryProvider)
+      .watchLinkedTaskCompletionMap(meetingId);
+});
+
 class MitraAiConfigNotifier extends StateNotifier<MitraAiConfig> {
   MitraAiConfigNotifier() : super(const MitraAiConfig()) {
     _load();
@@ -260,7 +272,8 @@ class MitraSessionController extends StateNotifier<MitraSessionState> {
         status: MeetingStatus.interrupted,
       );
       state = state.copyWith(
-        errorMessage: 'Could not start native audio recorder.',
+        errorMessage: _recorder.lastError ??
+            'Could not start native audio recorder.',
       );
       return null;
     }
@@ -523,11 +536,10 @@ class MitraSessionController extends StateNotifier<MitraSessionState> {
       final config = _ref.read(mitraAiConfigProvider);
       while (_chunkQueue.isNotEmpty) {
         final chunkId = _chunkQueue.removeFirst();
-        final activeId = state.activeMeetingId;
-        if (activeId == null) continue;
-        final pending = await _repo.getPendingChunks(activeId);
-        final chunk = pending.where((c) => c.id == chunkId).firstOrNull;
-        if (chunk == null) continue;
+        final chunk = await _repo.getChunkById(chunkId);
+        if (chunk == null || chunk.processingStatus == ChunkStatus.completed) {
+          continue;
+        }
 
         await _repo.updateChunkStatus(
           chunkId: chunk.id,

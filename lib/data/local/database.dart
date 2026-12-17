@@ -46,7 +46,7 @@ class AppDatabase extends _$AppDatabase {
       : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -86,6 +86,38 @@ class AppDatabase extends _$AppDatabase {
           }
           if (from < 6) {
             await m.addColumn(tasks, tasks.assignee);
+          }
+          if (from < 7) {
+            final tables = await customSelect(
+              "SELECT name FROM sqlite_master WHERE type='table' AND name='meetings'",
+            ).get();
+            if (tables.isEmpty) {
+              await m.createTable(meetings);
+              await m.createTable(meetingChunks);
+              await m.createTable(meetingTranscriptSegments);
+              await m.createTable(meetingNotes);
+              await m.createTable(meetingActionItems);
+              await _createMitraIndexes();
+            } else {
+              final cols = await customSelect('PRAGMA table_info(meetings)').get();
+              final colNames =
+                  cols.map((r) => r.read<String>('name')).toSet();
+              if (!colNames.contains('attendees')) {
+                await m.addColumn(meetings, meetings.attendees);
+              }
+              if (!colNames.contains('agenda')) {
+                await m.addColumn(meetings, meetings.agenda);
+              }
+              if (!colNames.contains('notes_body')) {
+                await m.addColumn(meetings, meetings.notesBody);
+              }
+              if (!colNames.contains('decisions_body')) {
+                await m.addColumn(meetings, meetings.decisionsBody);
+              }
+              if (!colNames.contains('is_deleted')) {
+                await m.addColumn(meetings, meetings.isDeleted);
+              }
+            }
           }
         },
         beforeOpen: (details) async {

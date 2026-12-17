@@ -187,6 +187,7 @@ class MainActivity : FlutterActivity() {
                             result.success(true)
                             return@setMethodCallHandler
                         }
+                        pendingPermissionResult?.success(false)
                         pendingPermissionResult = result
                         val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

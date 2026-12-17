@@ -390,6 +390,9 @@ class _FakeMitraAudioRecorder implements MitraAudioRecorder {
   Stream<MitraRecorderEvent> get events => _controller.stream;
 
   @override
+  String? get lastError => null;
+
+  @override
   Future<bool> hasMicPermission() async => true;
 
   @override

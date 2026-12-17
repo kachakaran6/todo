@@ -34,6 +34,11 @@ class MitraRepository {
         speakerMap: MeetingEntity.decodeSpeakerMap(row.speakerMapJson),
         consentConfirmed: row.consentConfirmed,
         retentionDays: row.retentionDays,
+        attendees: row.attendees,
+        agenda: row.agenda,
+        notesBody: row.notesBody,
+        decisionsBody: row.decisionsBody,
+        isDeleted: row.isDeleted,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       );
@@ -101,8 +106,22 @@ class MitraRepository {
 
   // ── Streams ─────────────────────────────────────────────────────────────
 
-  Stream<List<MeetingEntity>> watchAllMeetings() {
+  Stream<List<MeetingEntity>> watchAllMeetings({bool sortNewestFirst = true}) {
     return (_db.select(_db.meetings)
+          ..where((t) => t.isDeleted.equals(false))
+          ..orderBy([
+            (t) => sortNewestFirst
+                ? OrderingTerm.desc(t.startedAt)
+                : OrderingTerm.asc(t.startedAt),
+          ]))
+        .watch()
+        .map((rows) => rows.map(_mapMeeting).toList());
+  }
+
+  Stream<List<MeetingEntity>> watchMeetingsForProject(String projectId) {
+    return (_db.select(_db.meetings)
+          ..where((t) =>
+              t.projectId.equals(projectId) & t.isDeleted.equals(false))
           ..orderBy([(t) => OrderingTerm.desc(t.startedAt)]))
         .watch()
         .map((rows) => rows.map(_mapMeeting).toList());
@@ -164,11 +183,20 @@ class MitraRepository {
 
   Future<List<MeetingEntity>> getIncompleteMeetings() async {
     final rows = await (_db.select(_db.meetings)
-          ..where((t) => t.status.isIn(
-              ['recording', 'paused', 'processing', 'interrupted']))
+          ..where((t) =>
+              t.isDeleted.equals(false) &
+              t.status.isIn(
+                  ['recording', 'paused', 'processing', 'interrupted']))
           ..orderBy([(t) => OrderingTerm.desc(t.startedAt)]))
         .get();
     return rows.map(_mapMeeting).toList();
+  }
+
+  Future<MeetingChunkEntity?> getChunkById(String chunkId) async {
+    final row = await (_db.select(_db.meetingChunks)
+          ..where((t) => t.id.equals(chunkId)))
+        .getSingleOrNull();
+    return row == null ? null : _mapChunk(row);
   }
 
   Future<List<MeetingChunkEntity>> getPendingChunks(String meetingId) async {
@@ -228,6 +256,7 @@ class MitraRepository {
     DateTime? dateTo,
   }) async {
     var all = await (_db.select(_db.meetings)
+          ..where((t) => t.isDeleted.equals(false))
           ..orderBy([(t) => OrderingTerm.desc(t.startedAt)]))
         .get()
         .then((rows) => rows.map(_mapMeeting).toList());
@@ -248,7 +277,11 @@ class MitraRepository {
     final matchedIds = <String>{};
     for (final m in all) {
       if (m.title.toLowerCase().contains(q) ||
-          (m.executiveSummary?.toLowerCase().contains(q) ?? false)) {
+          (m.executiveSummary?.toLowerCase().contains(q) ?? false) ||
+          (m.attendees?.toLowerCase().contains(q) ?? false) ||
+          (m.agenda?.toLowerCase().contains(q) ?? false) ||
+          (m.notesBody?.toLowerCase().contains(q) ?? false) ||
+          (m.decisionsBody?.toLowerCase().contains(q) ?? false)) {
         matchedIds.add(m.id);
       }
     }
@@ -310,6 +343,40 @@ class MitraRepository {
     return (await getMeeting(meetingId))!;
   }
 
+  /// Creates a standalone meeting note without starting audio recording.
+  Future<MeetingEntity> createManualMeetingNote({
+    String? id,
+    required String title,
+    DateTime? startedAt,
+    String? projectId,
+    String? attendees,
+    String? agenda,
+    String? notesBody,
+    String? decisionsBody,
+  }) async {
+    final now = DateTime.now();
+    final meetingId = id ?? _uuid.v4();
+    await _db.into(_db.meetings).insert(
+          MeetingsCompanion.insert(
+            id: meetingId,
+            projectId: Value(projectId),
+            title: title.trim().isEmpty ? 'Untitled Meeting' : title.trim(),
+            preferredNotesLanguage: const Value('en'),
+            status: const Value('completed'),
+            startedAt: startedAt ?? now,
+            endedAt: Value(startedAt ?? now),
+            consentConfirmed: const Value(false),
+            attendees: Value(attendees),
+            agenda: Value(agenda),
+            notesBody: Value(notesBody),
+            decisionsBody: Value(decisionsBody),
+            createdAt: Value(now),
+            updatedAt: Value(now),
+          ),
+        );
+    return (await getMeeting(meetingId))!;
+  }
+
   Future<void> updateMeeting({
     required String meetingId,
     String? title,
@@ -318,10 +385,16 @@ class MitraRepository {
     NotesLanguage? preferredNotesLanguage,
     List<DetectedLanguage>? detectedLanguages,
     MeetingStatus? status,
+    DateTime? startedAt,
     DateTime? endedAt,
     int? durationSeconds,
     String? executiveSummary,
     Map<String, String>? speakerMap,
+    String? attendees,
+    String? agenda,
+    String? notesBody,
+    String? decisionsBody,
+    bool? isDeleted,
   }) async {
     await (_db.update(_db.meetings)..where((t) => t.id.equals(meetingId)))
         .write(
@@ -337,6 +410,7 @@ class MitraRepository {
             ? Value(jsonEncode(detectedLanguages.map((e) => e.code).toList()))
             : const Value.absent(),
         status: status != null ? Value(status.name) : const Value.absent(),
+        startedAt: startedAt != null ? Value(startedAt) : const Value.absent(),
         endedAt: endedAt != null ? Value(endedAt) : const Value.absent(),
         durationSeconds: durationSeconds != null
             ? Value(durationSeconds)
@@ -347,9 +421,24 @@ class MitraRepository {
         speakerMapJson: speakerMap != null
             ? Value(jsonEncode(speakerMap))
             : const Value.absent(),
+        attendees: attendees != null ? Value(attendees) : const Value.absent(),
+        agenda: agenda != null ? Value(agenda) : const Value.absent(),
+        notesBody: notesBody != null ? Value(notesBody) : const Value.absent(),
+        decisionsBody: decisionsBody != null
+            ? Value(decisionsBody)
+            : const Value.absent(),
+        isDeleted: isDeleted != null ? Value(isDeleted) : const Value.absent(),
         updatedAt: Value(DateTime.now()),
       ),
     );
+  }
+
+  Future<void> softDeleteMeeting(String meetingId) async {
+    await updateMeeting(meetingId: meetingId, isDeleted: true);
+  }
+
+  Future<void> restoreMeeting(String meetingId) async {
+    await updateMeeting(meetingId: meetingId, isDeleted: false);
   }
 
   Future<void> renameSpeaker({
@@ -653,6 +742,73 @@ class MitraRepository {
           updatedAt: Value(now),
         ),
       );
+    });
+
+    return taskId;
+  }
+
+  /// Watches completion status of all TaskMitra tasks linked to a meeting.
+  Stream<Map<String, bool>> watchLinkedTaskCompletionMap(String meetingId) {
+    final query = _db.select(_db.meetingActionItems).join([
+      innerJoin(
+        _db.tasks,
+        _db.tasks.id.equalsExp(_db.meetingActionItems.taskId),
+      ),
+    ])
+      ..where(_db.meetingActionItems.meetingId.equals(meetingId));
+
+    return query.watch().map((rows) {
+      final map = <String, bool>{};
+      for (final row in rows) {
+        final task = row.readTable(_db.tasks);
+        map[task.id] = task.isCompleted;
+      }
+      return map;
+    });
+  }
+
+  /// Turns any note line or checkbox into a real TaskMitra task and links it
+  /// back to the meeting note via [MeetingActionItems].
+  Future<String> createTaskFromNoteLine({
+    required String meetingId,
+    required String title,
+    String? projectId,
+    DateTime? dueDate,
+  }) async {
+    final meeting = await getMeeting(meetingId);
+    final taskId = _uuid.v4();
+    final actionId = _uuid.v4();
+    final now = DateTime.now();
+    final cleanTitle = title.trim();
+
+    await _db.transaction(() async {
+      await _db.into(_db.tasks).insert(
+            TasksCompanion.insert(
+              id: taskId,
+              title: cleanTitle,
+              notes: Value(meeting != null
+                  ? 'From Meeting: ${meeting.title}'
+                  : 'From Meeting Note'),
+              dueDate: Value(dueDate),
+              projectId: Value(projectId ?? meeting?.projectId),
+              priority: const Value(2),
+              createdAt: Value(now),
+              updatedAt: Value(now),
+            ),
+          );
+
+      await _db.into(_db.meetingActionItems).insert(
+            MeetingActionItemsCompanion.insert(
+              id: actionId,
+              meetingId: meetingId,
+              taskId: Value(taskId),
+              title: cleanTitle,
+              dueDate: Value(dueDate),
+              status: Value(ActionItemStatus.approved.code),
+              createdAt: Value(now),
+              updatedAt: Value(now),
+            ),
+          );
     });
 
     return taskId;

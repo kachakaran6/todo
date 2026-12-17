@@ -88,6 +88,7 @@ class MitraSttStatusEvent extends MitraRecorderEvent {
 /// Abstract audio recorder interface for continuous chunked recording.
 abstract class MitraAudioRecorder {
   Stream<MitraRecorderEvent> get events;
+  String? get lastError => null;
   Future<bool> hasMicPermission();
   Future<bool> requestMicPermission();
   Future<bool> startRecording({
@@ -114,6 +115,10 @@ class PlatformMitraAudioRecorder implements MitraAudioRecorder {
       EventChannel('com.taskmitra.application/mitra_audio_events');
 
   Stream<MitraRecorderEvent>? _cachedStream;
+  String? _lastError;
+
+  @override
+  String? get lastError => _lastError;
 
   bool get _isSupportedMobile => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
@@ -202,6 +207,7 @@ class PlatformMitraAudioRecorder implements MitraAudioRecorder {
     String language = 'en-IN',
   }) async {
     if (!_isSupportedMobile) return true;
+    _lastError = null;
     try {
       return await _methodChannel.invokeMethod<bool>('startRecording', {
             'meetingId': meetingId,
@@ -211,7 +217,11 @@ class PlatformMitraAudioRecorder implements MitraAudioRecorder {
             'language': language,
           }) ??
           false;
-    } catch (_) {
+    } on PlatformException catch (e) {
+      _lastError = e.message ?? e.code;
+      return false;
+    } catch (e) {
+      _lastError = e.toString();
       return false;
     }
   }

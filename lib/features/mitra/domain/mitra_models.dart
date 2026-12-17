@@ -135,6 +135,11 @@ class MeetingEntity extends Equatable {
     required this.speakerMap,
     required this.consentConfirmed,
     this.retentionDays,
+    this.attendees,
+    this.agenda,
+    this.notesBody,
+    this.decisionsBody,
+    this.isDeleted = false,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -153,6 +158,11 @@ class MeetingEntity extends Equatable {
   final Map<String, String> speakerMap;
   final bool consentConfirmed;
   final int? retentionDays;
+  final String? attendees;
+  final String? agenda;
+  final String? notesBody;
+  final String? decisionsBody;
+  final bool isDeleted;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -203,6 +213,11 @@ class MeetingEntity extends Equatable {
         speakerMap,
         consentConfirmed,
         retentionDays,
+        attendees,
+        agenda,
+        notesBody,
+        decisionsBody,
+        isDeleted,
         createdAt,
         updatedAt,
       ];
@@ -437,11 +452,29 @@ class MeetingReport {
     b.writeln();
     b.writeln('**Date:** ${meeting.startedAt.toLocal().toString().split('.').first}');
     b.writeln('**Duration:** ${meeting.formattedDuration}');
+    if (meeting.attendees?.trim().isNotEmpty == true) {
+      b.writeln('**Attendees:** ${meeting.attendees!.trim()}');
+    }
     if (meeting.detectedLanguages.isNotEmpty) {
       b.writeln(
           '**Languages:** ${meeting.detectedLanguages.map((e) => e.label).join(', ')}');
     }
     b.writeln();
+    if (meeting.agenda?.trim().isNotEmpty == true) {
+      b.writeln('## Agenda');
+      b.writeln(meeting.agenda!.trim());
+      b.writeln();
+    }
+    if (meeting.notesBody?.trim().isNotEmpty == true) {
+      b.writeln('## Notes');
+      b.writeln(meeting.notesBody!.trim());
+      b.writeln();
+    }
+    if (meeting.decisionsBody?.trim().isNotEmpty == true) {
+      b.writeln('## Key Decisions');
+      b.writeln(meeting.decisionsBody!.trim());
+      b.writeln();
+    }
     b.writeln('## Executive Summary');
     b.writeln(meeting.executiveSummary?.trim().isNotEmpty == true
         ? meeting.executiveSummary!

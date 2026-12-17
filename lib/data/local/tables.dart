@@ -250,6 +250,11 @@ class Meetings extends Table {
   BoolColumn get consentConfirmed =>
       boolean().withDefault(const Constant(false))();
   IntColumn get retentionDays => integer().nullable()();
+  TextColumn get attendees => text().nullable()();
+  TextColumn get agenda => text().nullable()();
+  TextColumn get notesBody => text().nullable()();
+  TextColumn get decisionsBody => text().nullable()();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 

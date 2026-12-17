@@ -6966,6 +6966,63 @@ class $MeetingsTable extends Meetings with TableInfo<$MeetingsTable, Meeting> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _attendeesMeta = const VerificationMeta(
+    'attendees',
+  );
+  @override
+  late final GeneratedColumn<String> attendees = GeneratedColumn<String>(
+    'attendees',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _agendaMeta = const VerificationMeta('agenda');
+  @override
+  late final GeneratedColumn<String> agenda = GeneratedColumn<String>(
+    'agenda',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _notesBodyMeta = const VerificationMeta(
+    'notesBody',
+  );
+  @override
+  late final GeneratedColumn<String> notesBody = GeneratedColumn<String>(
+    'notes_body',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _decisionsBodyMeta = const VerificationMeta(
+    'decisionsBody',
+  );
+  @override
+  late final GeneratedColumn<String> decisionsBody = GeneratedColumn<String>(
+    'decisions_body',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -7006,6 +7063,11 @@ class $MeetingsTable extends Meetings with TableInfo<$MeetingsTable, Meeting> {
     speakerMapJson,
     consentConfirmed,
     retentionDays,
+    attendees,
+    agenda,
+    notesBody,
+    decisionsBody,
+    isDeleted,
     createdAt,
     updatedAt,
   ];
@@ -7132,6 +7194,39 @@ class $MeetingsTable extends Meetings with TableInfo<$MeetingsTable, Meeting> {
         ),
       );
     }
+    if (data.containsKey('attendees')) {
+      context.handle(
+        _attendeesMeta,
+        attendees.isAcceptableOrUnknown(data['attendees']!, _attendeesMeta),
+      );
+    }
+    if (data.containsKey('agenda')) {
+      context.handle(
+        _agendaMeta,
+        agenda.isAcceptableOrUnknown(data['agenda']!, _agendaMeta),
+      );
+    }
+    if (data.containsKey('notes_body')) {
+      context.handle(
+        _notesBodyMeta,
+        notesBody.isAcceptableOrUnknown(data['notes_body']!, _notesBodyMeta),
+      );
+    }
+    if (data.containsKey('decisions_body')) {
+      context.handle(
+        _decisionsBodyMeta,
+        decisionsBody.isAcceptableOrUnknown(
+          data['decisions_body']!,
+          _decisionsBodyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -7209,6 +7304,26 @@ class $MeetingsTable extends Meetings with TableInfo<$MeetingsTable, Meeting> {
         DriftSqlType.int,
         data['${effectivePrefix}retention_days'],
       ),
+      attendees: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}attendees'],
+      ),
+      agenda: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}agenda'],
+      ),
+      notesBody: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes_body'],
+      ),
+      decisionsBody: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}decisions_body'],
+      ),
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -7241,6 +7356,11 @@ class Meeting extends DataClass implements Insertable<Meeting> {
   final String speakerMapJson;
   final bool consentConfirmed;
   final int? retentionDays;
+  final String? attendees;
+  final String? agenda;
+  final String? notesBody;
+  final String? decisionsBody;
+  final bool isDeleted;
   final DateTime createdAt;
   final DateTime updatedAt;
   const Meeting({
@@ -7258,6 +7378,11 @@ class Meeting extends DataClass implements Insertable<Meeting> {
     required this.speakerMapJson,
     required this.consentConfirmed,
     this.retentionDays,
+    this.attendees,
+    this.agenda,
+    this.notesBody,
+    this.decisionsBody,
+    required this.isDeleted,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -7288,6 +7413,19 @@ class Meeting extends DataClass implements Insertable<Meeting> {
     if (!nullToAbsent || retentionDays != null) {
       map['retention_days'] = Variable<int>(retentionDays);
     }
+    if (!nullToAbsent || attendees != null) {
+      map['attendees'] = Variable<String>(attendees);
+    }
+    if (!nullToAbsent || agenda != null) {
+      map['agenda'] = Variable<String>(agenda);
+    }
+    if (!nullToAbsent || notesBody != null) {
+      map['notes_body'] = Variable<String>(notesBody);
+    }
+    if (!nullToAbsent || decisionsBody != null) {
+      map['decisions_body'] = Variable<String>(decisionsBody);
+    }
+    map['is_deleted'] = Variable<bool>(isDeleted);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -7319,6 +7457,19 @@ class Meeting extends DataClass implements Insertable<Meeting> {
       retentionDays: retentionDays == null && nullToAbsent
           ? const Value.absent()
           : Value(retentionDays),
+      attendees: attendees == null && nullToAbsent
+          ? const Value.absent()
+          : Value(attendees),
+      agenda: agenda == null && nullToAbsent
+          ? const Value.absent()
+          : Value(agenda),
+      notesBody: notesBody == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notesBody),
+      decisionsBody: decisionsBody == null && nullToAbsent
+          ? const Value.absent()
+          : Value(decisionsBody),
+      isDeleted: Value(isDeleted),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -7350,6 +7501,11 @@ class Meeting extends DataClass implements Insertable<Meeting> {
       speakerMapJson: serializer.fromJson<String>(json['speakerMapJson']),
       consentConfirmed: serializer.fromJson<bool>(json['consentConfirmed']),
       retentionDays: serializer.fromJson<int?>(json['retentionDays']),
+      attendees: serializer.fromJson<String?>(json['attendees']),
+      agenda: serializer.fromJson<String?>(json['agenda']),
+      notesBody: serializer.fromJson<String?>(json['notesBody']),
+      decisionsBody: serializer.fromJson<String?>(json['decisionsBody']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -7374,6 +7530,11 @@ class Meeting extends DataClass implements Insertable<Meeting> {
       'speakerMapJson': serializer.toJson<String>(speakerMapJson),
       'consentConfirmed': serializer.toJson<bool>(consentConfirmed),
       'retentionDays': serializer.toJson<int?>(retentionDays),
+      'attendees': serializer.toJson<String?>(attendees),
+      'agenda': serializer.toJson<String?>(agenda),
+      'notesBody': serializer.toJson<String?>(notesBody),
+      'decisionsBody': serializer.toJson<String?>(decisionsBody),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -7394,6 +7555,11 @@ class Meeting extends DataClass implements Insertable<Meeting> {
     String? speakerMapJson,
     bool? consentConfirmed,
     Value<int?> retentionDays = const Value.absent(),
+    Value<String?> attendees = const Value.absent(),
+    Value<String?> agenda = const Value.absent(),
+    Value<String?> notesBody = const Value.absent(),
+    Value<String?> decisionsBody = const Value.absent(),
+    bool? isDeleted,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => Meeting(
@@ -7418,6 +7584,13 @@ class Meeting extends DataClass implements Insertable<Meeting> {
     retentionDays: retentionDays.present
         ? retentionDays.value
         : this.retentionDays,
+    attendees: attendees.present ? attendees.value : this.attendees,
+    agenda: agenda.present ? agenda.value : this.agenda,
+    notesBody: notesBody.present ? notesBody.value : this.notesBody,
+    decisionsBody: decisionsBody.present
+        ? decisionsBody.value
+        : this.decisionsBody,
+    isDeleted: isDeleted ?? this.isDeleted,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -7453,6 +7626,13 @@ class Meeting extends DataClass implements Insertable<Meeting> {
       retentionDays: data.retentionDays.present
           ? data.retentionDays.value
           : this.retentionDays,
+      attendees: data.attendees.present ? data.attendees.value : this.attendees,
+      agenda: data.agenda.present ? data.agenda.value : this.agenda,
+      notesBody: data.notesBody.present ? data.notesBody.value : this.notesBody,
+      decisionsBody: data.decisionsBody.present
+          ? data.decisionsBody.value
+          : this.decisionsBody,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -7475,6 +7655,11 @@ class Meeting extends DataClass implements Insertable<Meeting> {
           ..write('speakerMapJson: $speakerMapJson, ')
           ..write('consentConfirmed: $consentConfirmed, ')
           ..write('retentionDays: $retentionDays, ')
+          ..write('attendees: $attendees, ')
+          ..write('agenda: $agenda, ')
+          ..write('notesBody: $notesBody, ')
+          ..write('decisionsBody: $decisionsBody, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -7482,7 +7667,7 @@ class Meeting extends DataClass implements Insertable<Meeting> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     projectId,
     title,
@@ -7497,9 +7682,14 @@ class Meeting extends DataClass implements Insertable<Meeting> {
     speakerMapJson,
     consentConfirmed,
     retentionDays,
+    attendees,
+    agenda,
+    notesBody,
+    decisionsBody,
+    isDeleted,
     createdAt,
     updatedAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -7518,6 +7708,11 @@ class Meeting extends DataClass implements Insertable<Meeting> {
           other.speakerMapJson == this.speakerMapJson &&
           other.consentConfirmed == this.consentConfirmed &&
           other.retentionDays == this.retentionDays &&
+          other.attendees == this.attendees &&
+          other.agenda == this.agenda &&
+          other.notesBody == this.notesBody &&
+          other.decisionsBody == this.decisionsBody &&
+          other.isDeleted == this.isDeleted &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -7537,6 +7732,11 @@ class MeetingsCompanion extends UpdateCompanion<Meeting> {
   final Value<String> speakerMapJson;
   final Value<bool> consentConfirmed;
   final Value<int?> retentionDays;
+  final Value<String?> attendees;
+  final Value<String?> agenda;
+  final Value<String?> notesBody;
+  final Value<String?> decisionsBody;
+  final Value<bool> isDeleted;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -7555,6 +7755,11 @@ class MeetingsCompanion extends UpdateCompanion<Meeting> {
     this.speakerMapJson = const Value.absent(),
     this.consentConfirmed = const Value.absent(),
     this.retentionDays = const Value.absent(),
+    this.attendees = const Value.absent(),
+    this.agenda = const Value.absent(),
+    this.notesBody = const Value.absent(),
+    this.decisionsBody = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -7574,6 +7779,11 @@ class MeetingsCompanion extends UpdateCompanion<Meeting> {
     this.speakerMapJson = const Value.absent(),
     this.consentConfirmed = const Value.absent(),
     this.retentionDays = const Value.absent(),
+    this.attendees = const Value.absent(),
+    this.agenda = const Value.absent(),
+    this.notesBody = const Value.absent(),
+    this.decisionsBody = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -7595,6 +7805,11 @@ class MeetingsCompanion extends UpdateCompanion<Meeting> {
     Expression<String>? speakerMapJson,
     Expression<bool>? consentConfirmed,
     Expression<int>? retentionDays,
+    Expression<String>? attendees,
+    Expression<String>? agenda,
+    Expression<String>? notesBody,
+    Expression<String>? decisionsBody,
+    Expression<bool>? isDeleted,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -7617,6 +7832,11 @@ class MeetingsCompanion extends UpdateCompanion<Meeting> {
       if (speakerMapJson != null) 'speaker_map_json': speakerMapJson,
       if (consentConfirmed != null) 'consent_confirmed': consentConfirmed,
       if (retentionDays != null) 'retention_days': retentionDays,
+      if (attendees != null) 'attendees': attendees,
+      if (agenda != null) 'agenda': agenda,
+      if (notesBody != null) 'notes_body': notesBody,
+      if (decisionsBody != null) 'decisions_body': decisionsBody,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -7638,6 +7858,11 @@ class MeetingsCompanion extends UpdateCompanion<Meeting> {
     Value<String>? speakerMapJson,
     Value<bool>? consentConfirmed,
     Value<int?>? retentionDays,
+    Value<String?>? attendees,
+    Value<String?>? agenda,
+    Value<String?>? notesBody,
+    Value<String?>? decisionsBody,
+    Value<bool>? isDeleted,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -7659,6 +7884,11 @@ class MeetingsCompanion extends UpdateCompanion<Meeting> {
       speakerMapJson: speakerMapJson ?? this.speakerMapJson,
       consentConfirmed: consentConfirmed ?? this.consentConfirmed,
       retentionDays: retentionDays ?? this.retentionDays,
+      attendees: attendees ?? this.attendees,
+      agenda: agenda ?? this.agenda,
+      notesBody: notesBody ?? this.notesBody,
+      decisionsBody: decisionsBody ?? this.decisionsBody,
+      isDeleted: isDeleted ?? this.isDeleted,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -7714,6 +7944,21 @@ class MeetingsCompanion extends UpdateCompanion<Meeting> {
     if (retentionDays.present) {
       map['retention_days'] = Variable<int>(retentionDays.value);
     }
+    if (attendees.present) {
+      map['attendees'] = Variable<String>(attendees.value);
+    }
+    if (agenda.present) {
+      map['agenda'] = Variable<String>(agenda.value);
+    }
+    if (notesBody.present) {
+      map['notes_body'] = Variable<String>(notesBody.value);
+    }
+    if (decisionsBody.present) {
+      map['decisions_body'] = Variable<String>(decisionsBody.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -7743,6 +7988,11 @@ class MeetingsCompanion extends UpdateCompanion<Meeting> {
           ..write('speakerMapJson: $speakerMapJson, ')
           ..write('consentConfirmed: $consentConfirmed, ')
           ..write('retentionDays: $retentionDays, ')
+          ..write('attendees: $attendees, ')
+          ..write('agenda: $agenda, ')
+          ..write('notesBody: $notesBody, ')
+          ..write('decisionsBody: $decisionsBody, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -16896,6 +17146,11 @@ typedef $$MeetingsTableCreateCompanionBuilder =
       Value<String> speakerMapJson,
       Value<bool> consentConfirmed,
       Value<int?> retentionDays,
+      Value<String?> attendees,
+      Value<String?> agenda,
+      Value<String?> notesBody,
+      Value<String?> decisionsBody,
+      Value<bool> isDeleted,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -16916,6 +17171,11 @@ typedef $$MeetingsTableUpdateCompanionBuilder =
       Value<String> speakerMapJson,
       Value<bool> consentConfirmed,
       Value<int?> retentionDays,
+      Value<String?> attendees,
+      Value<String?> agenda,
+      Value<String?> notesBody,
+      Value<String?> decisionsBody,
+      Value<bool> isDeleted,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -17102,6 +17362,31 @@ class $$MeetingsTableFilterComposer
 
   ColumnFilters<int> get retentionDays => $composableBuilder(
     column: $table.retentionDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get attendees => $composableBuilder(
+    column: $table.attendees,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get agenda => $composableBuilder(
+    column: $table.agenda,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notesBody => $composableBuilder(
+    column: $table.notesBody,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get decisionsBody => $composableBuilder(
+    column: $table.decisionsBody,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -17315,6 +17600,31 @@ class $$MeetingsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get attendees => $composableBuilder(
+    column: $table.attendees,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get agenda => $composableBuilder(
+    column: $table.agenda,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notesBody => $composableBuilder(
+    column: $table.notesBody,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get decisionsBody => $composableBuilder(
+    column: $table.decisionsBody,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -17412,6 +17722,23 @@ class $$MeetingsTableAnnotationComposer
     column: $table.retentionDays,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get attendees =>
+      $composableBuilder(column: $table.attendees, builder: (column) => column);
+
+  GeneratedColumn<String> get agenda =>
+      $composableBuilder(column: $table.agenda, builder: (column) => column);
+
+  GeneratedColumn<String> get notesBody =>
+      $composableBuilder(column: $table.notesBody, builder: (column) => column);
+
+  GeneratedColumn<String> get decisionsBody => $composableBuilder(
+    column: $table.decisionsBody,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -17594,6 +17921,11 @@ class $$MeetingsTableTableManager
                 Value<String> speakerMapJson = const Value.absent(),
                 Value<bool> consentConfirmed = const Value.absent(),
                 Value<int?> retentionDays = const Value.absent(),
+                Value<String?> attendees = const Value.absent(),
+                Value<String?> agenda = const Value.absent(),
+                Value<String?> notesBody = const Value.absent(),
+                Value<String?> decisionsBody = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -17612,6 +17944,11 @@ class $$MeetingsTableTableManager
                 speakerMapJson: speakerMapJson,
                 consentConfirmed: consentConfirmed,
                 retentionDays: retentionDays,
+                attendees: attendees,
+                agenda: agenda,
+                notesBody: notesBody,
+                decisionsBody: decisionsBody,
+                isDeleted: isDeleted,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -17632,6 +17969,11 @@ class $$MeetingsTableTableManager
                 Value<String> speakerMapJson = const Value.absent(),
                 Value<bool> consentConfirmed = const Value.absent(),
                 Value<int?> retentionDays = const Value.absent(),
+                Value<String?> attendees = const Value.absent(),
+                Value<String?> agenda = const Value.absent(),
+                Value<String?> notesBody = const Value.absent(),
+                Value<String?> decisionsBody = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -17650,6 +17992,11 @@ class $$MeetingsTableTableManager
                 speakerMapJson: speakerMapJson,
                 consentConfirmed: consentConfirmed,
                 retentionDays: retentionDays,
+                attendees: attendees,
+                agenda: agenda,
+                notesBody: notesBody,
+                decisionsBody: decisionsBody,
+                isDeleted: isDeleted,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
