@@ -1,0 +1,5 @@
+TaskMitra 1.3.6 (Build 22) — QA Fixes & Polish:
+• Fixed cold-start deep links (Matrix, Projects, Upcoming, and Destination Not Found fallback)
+• Fixed time-based overdue transitions in Today, All Tasks/Completed navigation, and Priority Matrix quadrant taps
+• Fixed Home Screen Widget row actions (Edit mode Snooze/Delete, Inbox, Upcoming, Priorities, Next Task, Progress)
+• Improved Settings theme switching, Backup/Restore overwrite, Design Gallery access, and UI contrast/safe-area spacing

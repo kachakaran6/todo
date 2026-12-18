@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.6+22
+- **Navigation & Deep Links**: Added `matrix`, `projects`, `upcoming`, and `tasks` routes to `WidgetActionResolver` and routed invalid `orbit://` URIs to the Destination Not Found screen.
+- **Tasks, Today & Matrix**: Added time-based overdue evaluation (`dueTime`) with live 15s Today refresh, added All Tasks / Completed navigation in Inbox menu, and made entire Matrix quadrant cards tappable.
+- **Widgets**: Switched `widget_task_row.xml` action icons to `ImageView` for reliable `setOnClickFillInIntent` across launchers and added Android 14+ BAL `ActivityOptions` for widget deep links.
+- **Settings & UI Polish**: Instant theme/accent updates, full-build Design Gallery access, Restore overwrite toggle, `TmBadge` contrast fix, `TmButton` in Widget Config & Voice Settings, and bottom safe-area padding across screens.
+- **Mitra Intelligence**: Temporarily hid user-facing Mitra Intelligence entry points for future release while preserving code and database schema.
+
 ## 1.3.5+21
 - **Meeting Notes Fix**: Fixed `_drainChunkQueue()` dropping pending/final audio chunks when `activeMeetingId` is `null`, surfaced native `PlatformException` errors in `PlatformMitraAudioRecorder`, resolved Android 13+ `SpeechRecognizer` mic conflicts, and fixed infinite loading/missing-state UI in `MitraReportScreen` and `MitraDashboardScreen`.
 - **Meeting Notes Editor & Workflow**: Added standalone **New Meeting Note** creation without recording, 400ms debounced autosave, `attendees`, `agenda`, rich `notesBody` (bullets & interactive checkboxes), `decisionsBody`, date sorting, soft-delete with Undo, and Markdown share/copy.
