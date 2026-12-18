@@ -545,15 +545,30 @@ class _MitraReportScreenState extends ConsumerState<MitraReportScreen> {
                 tooltip: 'Share Meeting Note',
                 onPressed: () => _shareReport(report),
               ),
-              IconButton(
-                icon: const Icon(Icons.copy_rounded),
-                tooltip: 'Copy Markdown',
-                onPressed: () => _copyReport(report),
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete_outline_rounded),
-                tooltip: 'Delete Meeting Note',
-                onPressed: () => _deleteWithUndo(meeting),
+              PopupMenuButton<String>(
+                tooltip: 'More options',
+                icon: const Icon(Icons.more_horiz_rounded),
+                onSelected: (value) {
+                  switch (value) {
+                    case 'copy':
+                      _copyReport(report);
+                    case 'delete':
+                      _deleteWithUndo(meeting);
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'copy',
+                    child: Text('Copy Markdown'),
+                  ),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Text(
+                      'Delete Note',
+                      style: TextStyle(color: tm.destructive),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

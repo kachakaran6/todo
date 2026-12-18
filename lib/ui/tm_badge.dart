@@ -19,7 +19,12 @@ class TmBadge extends StatelessWidget {
     final tm = context.tm;
     final tt = context.tt;
     final bg = color ?? tm.muted;
-    final fg = foregroundColor ?? tm.mutedFg;
+    final fg = foregroundColor ??
+        (color != null
+            ? (ThemeData.estimateBrightnessForColor(bg) == Brightness.dark
+                ? AppTokens.dark.foreground
+                : AppTokens.light.foreground)
+            : tm.mutedFg);
 
     return Container(
       padding: const EdgeInsets.symmetric(

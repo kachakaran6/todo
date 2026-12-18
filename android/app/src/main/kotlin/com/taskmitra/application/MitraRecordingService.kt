@@ -150,14 +150,27 @@ class MitraRecordingService : Service() {
         File(dirPath).mkdirs()
 
         val notification = buildNotification("Listening • 00:00", paused = false)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: Exception) {
+            isRecording.set(false)
+            isServiceRunning = false
+            currentMeetingId = null
+            emitEvent(mapOf(
+                "type" to "error",
+                "meetingId" to meetingId,
+                "message" to "Could not start foreground recording: ${e.message ?: "permission/service error"}"
+            ))
+            stopSelf()
+            return
         }
 
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -182,8 +195,20 @@ class MitraRecordingService : Service() {
             return
         }
 
-        audioRecord = recorder
-        recorder.startRecording()
+        try {
+            audioRecord = recorder
+            recorder.startRecording()
+        } catch (e: Exception) {
+            try { recorder.release() } catch (_: Exception) {}
+            audioRecord = null
+            emitEvent(mapOf(
+                "type" to "error",
+                "meetingId" to meetingId,
+                "message" to "Failed to start microphone recording: ${e.message ?: "AudioRecord error"}"
+            ))
+            stopRecordingSession()
+            return
+        }
 
         emitEvent(mapOf(
             "type" to "state",
@@ -669,17 +694,20 @@ class MitraRecordingService : Service() {
     }
 
     private fun updateNotification(elapsedSec: Int, paused: Boolean) {
-        val h = elapsedSec / 3600
-        val m = (elapsedSec % 3600) / 60
-        val s = elapsedSec % 60
-        val timeText = if (h > 0) {
-            String.format("%02d:%02d:%02d", h, m, s)
-        } else {
-            String.format("%02d:%02d", m, s)
+        try {
+            val h = elapsedSec / 3600
+            val m = (elapsedSec % 3600) / 60
+            val s = elapsedSec % 60
+            val timeText = if (h > 0) {
+                String.format(java.util.Locale.US, "%02d:%02d:%02d", h, m, s)
+            } else {
+                String.format(java.util.Locale.US, "%02d:%02d", m, s)
+            }
+            val statusText = if (paused) "Paused • $timeText" else "Recording • $timeText"
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTIFICATION_ID, buildNotification(statusText, paused))
+        } catch (_: Exception) {
         }
-        val statusText = if (paused) "Paused • $timeText" else "Recording • $timeText"
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(NOTIFICATION_ID, buildNotification(statusText, paused))
     }
 
     private fun buildNotification(statusText: String, paused: Boolean): Notification {
