@@ -79,7 +79,13 @@ class WidgetActionResolver {
               return _resolveSuccess(routeFocus, inputUri, 'open_focus', sw);
             case 'matrix':
               return _resolveSuccess('/matrix', inputUri, 'open_matrix', sw);
+            case 'upcoming':
+              return _resolveSuccess(routeToday, inputUri, 'open_upcoming', sw);
             case 'projects':
+              if (pathSegments.length >= 2 && pathSegments[1].isNotEmpty) {
+                final projectId = pathSegments[1];
+                return _resolveSuccess('/project/$projectId', inputUri, 'open_project', sw);
+              }
               return _resolveSuccess('/projects', inputUri, 'open_projects', sw);
             case 'tasks':
               return _resolveSuccess(routeTasks, inputUri, 'open_tasks', sw);

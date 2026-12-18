@@ -97,7 +97,15 @@ class WidgetActionReceiver : BroadcastReceiver() {
                     setPackage(context.packageName)
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 }
-                context.startActivity(launch)
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    val opts = android.app.ActivityOptions.makeBasic()
+                        .setPendingIntentBackgroundActivityStartMode(
+                            android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                        )
+                    context.startActivity(launch, opts.toBundle())
+                } else {
+                    context.startActivity(launch)
+                }
             }
 
             ACTION_FOCUS_START_PAUSE,

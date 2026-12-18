@@ -19,7 +19,7 @@
         android:src="@drawable/widget_pill_shape"
         android:tint="#D2CCC6" />
 
-    <ImageButton
+    <ImageView
         android:id="@+id/widget_row_checkbox"
         android:layout_width="36dp"
         android:layout_height="36dp"
@@ -81,7 +81,7 @@
         android:orientation="horizontal"
         android:visibility="gone">
 
-        <ImageButton
+        <ImageView
             android:id="@+id/widget_row_snooze_btn"
             android:layout_width="34dp"
             android:layout_height="34dp"
@@ -92,7 +92,7 @@
             android:src="@drawable/ic_widget_snooze"
             android:tint="#5F554E" />
 
-        <ImageButton
+        <ImageView
             android:id="@+id/widget_row_delete_btn"
             android:layout_width="34dp"
             android:layout_height="34dp"
