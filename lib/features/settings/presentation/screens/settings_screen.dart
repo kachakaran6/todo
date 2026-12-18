@@ -532,7 +532,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         raw,
                         overwrite: replaceExisting,
                       );
-                      await ref
+                      ref
                           .read(widgetSyncServiceProvider)
                           .markDatabaseTablesUpdated();
                       if (ctx.mounted) Navigator.of(ctx).pop();
