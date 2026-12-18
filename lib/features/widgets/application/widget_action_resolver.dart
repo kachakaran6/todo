@@ -75,7 +75,14 @@ class WidgetActionResolver {
             case 'quick_add':
               return _resolveSuccess(routeInbox, inputUri, 'open_quick_add', sw);
             case 'focus':
+            case 'pomodoro':
               return _resolveSuccess(routeFocus, inputUri, 'open_focus', sw);
+            case 'matrix':
+              return _resolveSuccess('/matrix', inputUri, 'open_matrix', sw);
+            case 'projects':
+              return _resolveSuccess('/projects', inputUri, 'open_projects', sw);
+            case 'tasks':
+              return _resolveSuccess(routeTasks, inputUri, 'open_tasks', sw);
             case 'task':
               if (pathSegments.length >= 2 && pathSegments[1].isNotEmpty) {
                 final taskId = pathSegments[1];
@@ -97,7 +104,14 @@ class WidgetActionResolver {
           case 'quick_add':
             return _resolveSuccess(routeInbox, inputUri, 'open_quick_add', sw);
           case 'focus':
+          case 'pomodoro':
             return _resolveSuccess(routeFocus, inputUri, 'open_focus', sw);
+          case 'matrix':
+            return _resolveSuccess('/matrix', inputUri, 'open_matrix', sw);
+          case 'projects':
+            return _resolveSuccess('/projects', inputUri, 'open_projects', sw);
+          case 'tasks':
+            return _resolveSuccess(routeTasks, inputUri, 'open_tasks', sw);
           case 'task':
             if (pathSegments.isNotEmpty && pathSegments.first.isNotEmpty) {
               final taskId = pathSegments.first;

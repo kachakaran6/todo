@@ -34,6 +34,9 @@ final router = GoRouter(
     if (location.startsWith('orbit://') || location.startsWith('orbit:') || !location.startsWith('/')) {
       final resolver = WidgetActionResolver(WidgetDiagnosticsService.instance);
       final result = resolver.resolveUri(location);
+      if (result.isFallback) {
+        return '/destination-not-found';
+      }
       return result.targetRoute;
     }
     return null;
