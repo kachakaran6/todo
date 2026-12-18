@@ -778,6 +778,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                 ),
               ),
               const SizedBox(height: AppTokens.s4),
+              SizedBox(height: MediaQuery.paddingOf(context).bottom),
             ],
           );
         },

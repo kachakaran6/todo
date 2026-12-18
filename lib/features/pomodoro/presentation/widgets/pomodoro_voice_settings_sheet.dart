@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:orbit_todo/core/constants/app_constants.dart';
+import '../../../../ui/ui.dart';
 import '../../application/pomodoro_voice_provider.dart';
 import '../../application/pomodoro_voice_service.dart';
 
@@ -119,7 +120,11 @@ class PomodoroVoiceSettingsSheet extends ConsumerWidget {
               const SizedBox(height: AppConstants.space3),
 
               // Test Voice Button
-              OutlinedButton.icon(
+              TmButton(
+                label: 'Test Voice Sample',
+                icon: Icons.volume_up_rounded,
+                variant: TmButtonVariant.secondary,
+                fullWidth: true,
                 onPressed: () {
                   PomodoroVoiceService().speak(
                     'Hello! This is your ${settings.persona.label} for Pomodoro focus sessions.',
@@ -128,8 +133,6 @@ class PomodoroVoiceSettingsSheet extends ConsumerWidget {
                     pitch: settings.pitch,
                   );
                 },
-                icon: const Icon(Icons.volume_up_rounded),
-                label: const Text('Test Voice Sample'),
               ),
 
               const SizedBox(height: AppConstants.space4),

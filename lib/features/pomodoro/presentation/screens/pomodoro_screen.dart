@@ -181,11 +181,11 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
             ],
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               AppTokens.s4,
               AppTokens.s2,
               AppTokens.s4,
-              AppTokens.s6,
+              AppTokens.s6 + MediaQuery.paddingOf(context).bottom,
             ),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
@@ -394,20 +394,17 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                   title: 'Background sound',
                   padding: EdgeInsets.only(bottom: AppTokens.s2),
                 ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final s in _sounds) ...[
-                        TmChip(
-                          label: s,
-                          selected: state.selectedSound == s,
-                          onTap: () => controller.setSound(s),
-                        ),
-                        const SizedBox(width: AppTokens.s2),
-                      ],
-                    ],
-                  ),
+                Wrap(
+                  spacing: AppTokens.s2,
+                  runSpacing: AppTokens.s2,
+                  children: [
+                    for (final s in _sounds)
+                      TmChip(
+                        label: s,
+                        selected: state.selectedSound == s,
+                        onTap: () => controller.setSound(s),
+                      ),
+                  ],
                 ),
               ]),
             ),
