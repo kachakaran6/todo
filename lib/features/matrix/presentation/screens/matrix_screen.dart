@@ -315,6 +315,9 @@ class _MatrixScreenState extends ConsumerState<MatrixScreen> {
           child: TmCard(
             elevated: isHovering,
             padding: const EdgeInsets.all(AppTokens.s3),
+            onTap: () => setState(
+              () => _selectedView = _bucketToQuadrantNum(bucket),
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -74,6 +76,22 @@ class _TodayContent extends ConsumerStatefulWidget {
 }
 
 class _TodayContentState extends ConsumerState<_TodayContent> {
+  Timer? _minuteTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _minuteTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _minuteTimer?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -85,7 +103,9 @@ class _TodayContentState extends ConsumerState<_TodayContent> {
 
     // Split into groups
     final overdue = widget.tasks.where((t) => t.isOverdue && !t.isCompleted).toList();
-    final dueToday = widget.tasks.where((t) => t.isDueToday && !t.isCompleted).toList();
+    final dueToday = widget.tasks
+        .where((t) => t.isDueToday && !t.isOverdue && !t.isCompleted)
+        .toList();
     final completed = widget.tasks.where((t) => t.isCompleted).toList();
 
     final completedCount = completed.length;

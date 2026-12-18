@@ -405,6 +405,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                         _openTriageSheet(tasks);
                       case 'completed':
                         setState(() => _showCompleted = !_showCompleted);
+                      case 'all_tasks':
+                        context.push('/tasks');
+                      case 'completed_screen':
+                        context.push('/completed');
                       case 'settings':
                         context.push('/settings');
                     }
@@ -413,6 +417,14 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                     const PopupMenuItem(
                       value: 'triage',
                       child: Text('Sort inbox'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'all_tasks',
+                      child: Text('All tasks'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'completed_screen',
+                      child: Text('Completed tasks'),
                     ),
                     PopupMenuItem(
                       value: 'completed',

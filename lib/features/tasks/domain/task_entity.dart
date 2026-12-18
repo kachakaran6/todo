@@ -48,12 +48,25 @@ class TaskEntity extends Equatable {
   // ──────────────────────────────────────────────────────────────────────────
 
   /// True if the task has a due date and that date is before today (local).
+  /// True if due date (and optional due time) has passed and task is not completed.
   bool get isOverdue {
     if (isCompleted || dueDate == null) return false;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final due = DateTime(dueDate!.year, dueDate!.month, dueDate!.day);
-    return due.isBefore(today);
+    if (due.isBefore(today)) return true;
+    if (due.isAtSameMomentAs(today) && dueTime != null && dueTime!.isNotEmpty) {
+      final parts = dueTime!.split(':');
+      if (parts.length == 2) {
+        final h = int.tryParse(parts[0]);
+        final m = int.tryParse(parts[1]);
+        if (h != null && m != null) {
+          final dueDateTime = DateTime(now.year, now.month, now.day, h, m);
+          return dueDateTime.isBefore(now);
+        }
+      }
+    }
+    return false;
   }
 
   /// True if due date is today (local date comparison).
