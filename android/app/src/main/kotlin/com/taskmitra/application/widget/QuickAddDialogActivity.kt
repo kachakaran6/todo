@@ -16,6 +16,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.taskmitra.application.R
 
 class QuickAddDialogActivity : ComponentActivity() {
@@ -60,6 +63,7 @@ class QuickAddDialogActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_quick_add_dialog)
 
         palette = WidgetThemeTokens.resolve(this)
@@ -78,6 +82,20 @@ class QuickAddDialogActivity : ComponentActivity() {
         }
 
         val scrim = findViewById<View>(R.id.quick_add_scrim)
+        val basePad = (16 * resources.displayMetrics.density).toInt()
+        ViewCompat.setOnApplyWindowInsetsListener(scrim) { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.ime() or WindowInsetsCompat.Type.systemBars()
+            )
+            v.setPadding(
+                basePad + bars.left,
+                basePad + bars.top,
+                basePad + bars.right,
+                basePad + bars.bottom
+            )
+            insets
+        }
+        ViewCompat.requestApplyInsets(scrim)
         card = findViewById(R.id.quick_add_card)
         input = findViewById(R.id.quick_add_input)
         voiceBtn = findViewById(R.id.quick_add_voice_btn)
