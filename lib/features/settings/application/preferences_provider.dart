@@ -36,13 +36,13 @@ class PreferencesNotifier extends _$PreferencesNotifier {
   PreferencesRepository get _repo => ref.read(preferencesRepositoryProvider);
 
   Future<void> setThemeMode(ThemeMode mode) async {
-    await _repo.setThemeMode(mode);
     state = state.copyWith(themeMode: mode);
+    await _repo.setThemeMode(mode);
   }
 
   Future<void> setAccentTheme(AppAccent accent) async {
-    await _repo.setAccentTheme(accent);
     state = state.copyWith(accentTheme: accent);
+    await _repo.setAccentTheme(accent);
   }
 
   Future<void> setFontStyle(AppFontStyle style) async {

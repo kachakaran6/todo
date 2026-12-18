@@ -11,6 +11,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../ui/ui.dart';
 import '../../../pomodoro/presentation/widgets/pomodoro_voice_settings_sheet.dart';
+import '../../../widgets/application/widget_sync_service.dart';
 import '../../application/data_transfer_service.dart';
 import '../../application/preferences_provider.dart';
 
@@ -61,11 +62,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           AppTokens.s4,
           AppTokens.s2,
           AppTokens.s4,
-          AppTokens.s6,
+          AppTokens.s6 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
           TextField(
@@ -98,7 +99,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ],
 
           // Appearance
-          if (_matches('appearance theme accent density light dark')) ...[
+          if (_matches('appearance theme accent density light dark design gallery')) ...[
             const TmSectionHeader(
               title: 'Appearance',
               padding: EdgeInsets.only(bottom: AppTokens.s2),
@@ -190,17 +191,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     showChevron: true,
                     onTap: () => _pickDensity(prefs.taskDensity, notifier),
                   ),
-                  if (kDebugMode) ...[
-                    const Divider(),
-                    TmListRow(
-                      title: 'Design gallery',
-                      subtitle: 'Debug component preview',
-                      leading: Icon(Icons.palette_outlined,
-                          size: 20, color: tm.mutedFg),
-                      showChevron: true,
-                      onTap: () => context.push('/design-gallery'),
-                    ),
-                  ],
+                  const Divider(),
+                  TmListRow(
+                    title: 'Design gallery',
+                    subtitle: 'Component & theme preview',
+                    leading: Icon(Icons.palette_outlined,
+                        size: 20, color: tm.mutedFg),
+                    showChevron: true,
+                    onTap: () => context.push('/design-gallery'),
+                  ),
                 ],
               ),
             ),
@@ -345,7 +344,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ],
 
           // About
-          if (_matches('about version privacy feedback our apps share rate samyukt')) ...[
+          if (_matches('about version privacy feedback our apps share rate samyukt mitra intelligence')) ...[
             const TmSectionHeader(
               title: 'About',
               padding: EdgeInsets.only(bottom: AppTokens.s2),
@@ -483,53 +482,77 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  void _openRestoreSheet() {
+  Future<void> _openRestoreSheet() async {
     final controller = TextEditingController();
-    showTmSheet<void>(
-      context: context,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppTokens.s4,
-          0,
-          AppTokens.s4,
-          AppTokens.s4,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Restore backup', style: context.tt.headlineMedium),
-            const SizedBox(height: AppTokens.s2),
-            TextField(
-              controller: controller,
-              maxLines: 4,
-              decoration: const InputDecoration(
-                hintText: 'Paste JSON backup here',
-              ),
+    var replaceExisting = true;
+    try {
+      await showTmSheet<void>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setSheetState) => Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.s4,
+              0,
+              AppTokens.s4,
+              AppTokens.s4,
             ),
-            const SizedBox(height: AppTokens.s3),
-            TmButton(
-              label: 'Restore',
-              onPressed: () async {
-                final raw = controller.text.trim();
-                if (raw.isEmpty) return;
-                try {
-                  final svc = ref.read(dataTransferServiceProvider);
-                  final count = await svc.importFromJson(raw);
-                  if (ctx.mounted) Navigator.of(ctx).pop();
-                  if (mounted) {
-                    showTmSnack(context, 'Restored $count items');
-                  }
-                } catch (_) {
-                  if (mounted) {
-                    showTmSnack(context, 'Invalid backup file.');
-                  }
-                }
-              },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Restore backup', style: context.tt.headlineMedium),
+                const SizedBox(height: AppTokens.s2),
+                TextField(
+                  controller: controller,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    hintText: 'Paste JSON backup here',
+                  ),
+                ),
+                const SizedBox(height: AppTokens.s2),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Replace existing data'),
+                  subtitle: const Text(
+                    'Restore exact snapshot from backup',
+                  ),
+                  value: replaceExisting,
+                  onChanged: (v) => setSheetState(() => replaceExisting = v),
+                ),
+                const SizedBox(height: AppTokens.s2),
+                TmButton(
+                  label: 'Restore',
+                  fullWidth: true,
+                  onPressed: () async {
+                    final raw = controller.text.trim();
+                    if (raw.isEmpty) return;
+                    try {
+                      final svc = ref.read(dataTransferServiceProvider);
+                      final count = await svc.importFromJson(
+                        raw,
+                        overwrite: replaceExisting,
+                      );
+                      await ref
+                          .read(widgetSyncServiceProvider)
+                          .markDatabaseTablesUpdated();
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                      if (mounted) {
+                        showTmSnack(context, 'Restored $count items');
+                      }
+                    } catch (_) {
+                      if (mounted) {
+                        showTmSnack(context, 'Invalid backup file.');
+                      }
+                    }
+                  },
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
-    );
+      );
+    } finally {
+      controller.dispose();
+    }
   }
 }

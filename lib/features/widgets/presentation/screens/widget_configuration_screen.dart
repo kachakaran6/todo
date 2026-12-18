@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../ui/ui.dart';
 import '../../domain/widget_configuration.dart';
 import '../../domain/widget_snapshot_model.dart';
 import '../../application/widget_snapshot_service.dart';
@@ -50,7 +51,12 @@ class _WidgetConfigurationScreenState extends ConsumerState<WidgetConfigurationS
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(AppConstants.space4),
+        padding: EdgeInsets.fromLTRB(
+          AppConstants.space4,
+          AppConstants.space4,
+          AppConstants.space4,
+          AppConstants.space6 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           Text(
             'LIVE WIDGET PREVIEW',
@@ -151,28 +157,26 @@ class _WidgetConfigurationScreenState extends ConsumerState<WidgetConfigurationS
 
           const SizedBox(height: AppConstants.space6),
 
-          ElevatedButton.icon(
-            icon: const Icon(Icons.refresh_rounded),
-            label: const Text('Rebuild & Sync Widgets Now'),
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: AppConstants.space4),
-            ),
+          TmButton(
+            label: 'Rebuild & Sync Widgets Now',
+            icon: Icons.refresh_rounded,
+            fullWidth: true,
             onPressed: () async {
               await ref.read(widgetSyncServiceProvider).notifyWidgetsDataChanged();
               await ref.read(widgetSnapshotServiceProvider).rebuildAllSnapshots();
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('All home screen widgets refreshed!')),
-                );
+                showTmSnack(context, 'All home screen widgets refreshed!');
               }
             },
           ),
 
-          const SizedBox(height: AppConstants.space4),
+          const SizedBox(height: AppConstants.space3),
 
-          OutlinedButton.icon(
-            icon: const Icon(Icons.developer_mode_rounded),
-            label: const Text('Open Widget Diagnostics Log'),
+          TmButton(
+            label: 'Open Widget Diagnostics Log',
+            icon: Icons.developer_mode_rounded,
+            variant: TmButtonVariant.secondary,
+            fullWidth: true,
             onPressed: () => context.push('/settings/widget-diagnostics'),
           ),
 
@@ -220,9 +224,11 @@ class _WidgetConfigurationScreenState extends ConsumerState<WidgetConfigurationS
                 '• Samsung: App Info → Battery → Unrestricted (remove TaskMitra from Sleeping apps).',
           ),
           const SizedBox(height: AppConstants.space4),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.settings_applications_outlined),
-            label: const Text('Open TaskMitra App & Battery Settings'),
+          TmButton(
+            label: 'Open TaskMitra App & Battery Settings',
+            icon: Icons.settings_applications_outlined,
+            variant: TmButtonVariant.secondary,
+            fullWidth: true,
             onPressed: () => ref.read(widgetSyncServiceProvider).openAppSettings(),
           ),
         ],

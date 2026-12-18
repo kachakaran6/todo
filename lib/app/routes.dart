@@ -240,11 +240,10 @@ final router = GoRouter(
         meetingId: state.pathParameters['id']!,
       ),
     ),
-    if (kDebugMode)
-      GoRoute(
-        path: '/design-gallery',
-        name: 'design_gallery',
-        builder: (context, state) => const DesignGalleryScreen(),
-      ),
+    GoRoute(
+      path: '/design-gallery',
+      name: 'design_gallery',
+      builder: (context, state) => const DesignGalleryScreen(),
+    ),
   ],
 );
