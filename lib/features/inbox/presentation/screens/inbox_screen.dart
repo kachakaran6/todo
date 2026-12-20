@@ -398,6 +398,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                       case 'triage':
                         final tasks = inboxAsync.valueOrNull ?? const [];
                         _openTriageSheet(tasks);
+                      case 'today':
+                        context.push('/today');
                       case 'completed':
                         setState(() => _showCompleted = !_showCompleted);
                       case 'all_tasks':
@@ -412,6 +414,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                     const PopupMenuItem(
                       value: 'triage',
                       child: Text('Sort inbox'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'today',
+                      child: Text('Today'),
                     ),
                     const PopupMenuItem(
                       value: 'all_tasks',

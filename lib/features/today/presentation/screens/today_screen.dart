@@ -17,43 +17,100 @@ import 'package:orbit_todo/features/tasks/presentation/widgets/task_quick_add.da
 ///
 /// Header: date + completion count.
 /// Groups: Overdue → Due Today.
-class TodayScreen extends ConsumerWidget {
+class TodayScreen extends ConsumerStatefulWidget {
   const TodayScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TodayScreen> createState() => _TodayScreenState();
+}
+
+class _TodayScreenState extends ConsumerState<TodayScreen> {
+  bool _isSearching = false;
+  String _searchQuery = '';
+  final _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final tasksAsync = ref.watch(todayTasksProvider);
     final now = DateTime.now();
 
     return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Today'),
-            Text(
-              DateFormat('EEEE, d MMMM').format(now),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+      appBar: _isSearching
+          ? AppBar(
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back_rounded),
+                tooltip: 'Close search',
+                onPressed: () => setState(() {
+                  _isSearching = false;
+                  _searchQuery = '';
+                  _searchController.clear();
+                }),
+              ),
+              title: TextField(
+                controller: _searchController,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: 'Search today\'s tasks…',
+                  border: InputBorder.none,
+                ),
+                onChanged: (v) =>
+                    setState(() => _searchQuery = v.trim().toLowerCase()),
+              ),
+              actions: [
+                if (_searchQuery.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    tooltip: 'Clear',
+                    onPressed: () => setState(() {
+                      _searchQuery = '';
+                      _searchController.clear();
+                    }),
                   ),
+              ],
+            )
+          : AppBar(
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Today'),
+                  Text(
+                    DateFormat('EEEE, d MMMM').format(now),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
+              ),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.search_rounded),
+                  tooltip: 'Search',
+                  onPressed: () => setState(() => _isSearching = true),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.settings_outlined),
+                  tooltip: 'Settings',
+                  onPressed: () => context.push('/settings'),
+                ),
+              ],
             ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search_rounded),
-            tooltip: 'Search',
-            onPressed: () => context.push('/search'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Settings',
-            onPressed: () => context.push('/settings'),
-          ),
-        ],
-      ),
       body: tasksAsync.when(
-        data: (tasks) => _TodayContent(tasks: tasks),
+        data: (tasks) {
+          final visible = _searchQuery.isEmpty
+              ? tasks
+              : tasks
+                  .where((t) =>
+                      t.title.toLowerCase().contains(_searchQuery) ||
+                      (t.notes?.toLowerCase().contains(_searchQuery) ?? false))
+                  .toList();
+          return _TodayContent(tasks: visible);
+        },
         loading: () => const _TaskListSkeleton(),
         error: (err, _) => Center(child: Text('Error: $err')),
       ),

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.6+23
+- **Release & Build**: Added `proguard-rules.pro` for R8/ProGuard release minification and aligned Android Kotlin package directories (`com.taskmitra.application`).
+- **Navigation & Onboarding**: Fixed broken `/search` route on Today with inline search, wired first-run onboarding and `defaultLandingPage` startup routing, and added Quick Add & Today to wide/tablet rail.
+- **Settings & Stability**: Guarded Design Gallery to debug builds, added Share actions for JSON Backup and CSV Export, wired `AppLocalizations` delegates, and fixed `TaskDetailScreen` dispose safety.
+
 ## 1.3.6+22
 - **Navigation & Deep Links**: Added `matrix`, `projects`, `upcoming`, and `tasks` routes to `WidgetActionResolver` and routed invalid `orbit://` URIs to the Destination Not Found screen.
 - **Tasks, Today & Matrix**: Added time-based overdue evaluation (`dueTime`) with live 15s Today refresh, added All Tasks / Completed navigation in Inbox menu, and made entire Matrix quadrant cards tappable.

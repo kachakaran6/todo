@@ -179,7 +179,15 @@ class _WideLayout extends ConsumerWidget {
             },
             extended: MediaQuery.of(context).size.width >=
                 AppConstants.breakpointExpanded,
-            leading: const SizedBox(height: AppConstants.space4),
+            leading: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppConstants.space4),
+              child: FloatingActionButton(
+                heroTag: 'wide_quick_add_fab',
+                tooltip: 'Add task',
+                onPressed: () => showQuickAdd(context),
+                child: const Icon(Icons.add_rounded),
+              ),
+            ),
             trailing: Expanded(
               child: Align(
                 alignment: Alignment.bottomCenter,
@@ -188,6 +196,11 @@ class _WideLayout extends ConsumerWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      IconButton(
+                        icon: const Icon(Icons.wb_sunny_outlined),
+                        tooltip: 'Today',
+                        onPressed: () => context.push('/today'),
+                      ),
                       IconButton(
                         icon: const Icon(Icons.check_circle_outline_rounded),
                         tooltip: 'Completed',

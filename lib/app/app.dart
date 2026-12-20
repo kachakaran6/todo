@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../features/settings/application/preferences_provider.dart';
 import '../../features/tasks/application/tasks_provider.dart';
 import '../../features/widgets/application/widget_snapshot_service.dart';
 import '../../features/widgets/application/widget_sync_service.dart';
+import '../../l10n/app_localizations.dart';
 import 'routes.dart';
 
 /// Root MaterialApp for TaskMitra.
@@ -23,10 +25,16 @@ class OrbitTodoApp extends ConsumerStatefulWidget {
 class _OrbitTodoAppState extends ConsumerState<OrbitTodoApp>
     with WidgetsBindingObserver {
   Timer? _widgetSyncDebounce;
+  late final GoRouter _router;
 
   @override
   void initState() {
     super.initState();
+    final prefs = ref.read(preferencesNotifierProvider);
+    final initialRoute = prefs.firstRunComplete
+        ? landingRouteForIndex(prefs.defaultLandingPage)
+        : '/onboarding';
+    _router = createRouter(initialLocation: initialRoute);
     WidgetsBinding.instance.addObserver(this);
     Future.microtask(() {
       if (mounted) {
@@ -80,7 +88,9 @@ class _OrbitTodoAppState extends ConsumerState<OrbitTodoApp>
     return MaterialApp.router(
       title: 'TaskMitra',
       debugShowCheckedModeBanner: false,
-      routerConfig: router,
+      routerConfig: _router,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       themeMode: themeMode,
       theme: buildTheme(dark: false, accent: accentTheme),
       darkTheme: buildTheme(dark: true, accent: accentTheme),

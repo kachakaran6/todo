@@ -12,6 +12,7 @@ import '../../../../ui/ui.dart';
 import '../../../matrix/domain/matrix_classifier.dart';
 import '../../../projects/application/projects_provider.dart';
 import '../../application/tasks_provider.dart';
+import '../../data/task_repository.dart';
 import '../../domain/task_entity.dart';
 import '../../domain/task_priority.dart';
 
@@ -33,6 +34,13 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
   bool _initializedFromTask = false;
   String _lastSavedTitle = '';
   String _lastSavedNotes = '';
+  late final TaskRepository _taskRepo;
+
+  @override
+  void initState() {
+    super.initState();
+    _taskRepo = ref.read(taskRepositoryProvider);
+  }
 
   @override
   void dispose() {
@@ -68,11 +76,11 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 
     _lastSavedTitle = title;
     _lastSavedNotes = notes;
-    await ref.read(taskRepositoryProvider).updateTask(
-          id: widget.taskId,
-          title: title,
-          notes: notes,
-        );
+    await _taskRepo.updateTask(
+      id: widget.taskId,
+      title: title,
+      notes: notes,
+    );
   }
 
   Color _priorityColor(TmColors tm, TaskPriority p) => switch (p) {

@@ -40,7 +40,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     }
     await ref.read(preferencesNotifierProvider.notifier).completeFirstRun();
     if (mounted) {
-      context.go('/today');
+      context.go('/inbox');
     }
   }
 

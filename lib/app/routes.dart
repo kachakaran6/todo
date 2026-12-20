@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -24,9 +23,17 @@ import '../../features/mitra/presentation/screens/mitra_recording_screen.dart';
 import '../../features/mitra/presentation/screens/mitra_report_screen.dart';
 import 'shell.dart';
 
-/// All GoRouter route definitions for Orbit Todo.
-final router = GoRouter(
-  initialLocation: '/inbox',
+/// Maps user's `defaultLandingPage` preference index to its shell route.
+String landingRouteForIndex(int index) => switch (index) {
+      1 => '/pomodoro',
+      2 => '/matrix',
+      3 => '/projects',
+      _ => '/inbox',
+    };
+
+/// Creates a GoRouter configured with [initialLocation].
+GoRouter createRouter({String initialLocation = '/inbox'}) => GoRouter(
+  initialLocation: initialLocation,
   debugLogDiagnostics: false,
   redirect: (context, state) {
     final location = state.uri.toString();
@@ -247,3 +254,6 @@ final router = GoRouter(
     ),
   ],
 );
+
+/// Default GoRouter instance for Orbit Todo.
+final router = createRouter();

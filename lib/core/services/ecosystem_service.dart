@@ -32,8 +32,8 @@ class EcosystemService {
   static const AppMetadata fallbackMetadata = AppMetadata(
     appName: 'TaskMitra',
     packageName: 'com.taskmitra.application',
-    versionName: '1.1.0',
-    buildNumber: '10',
+    versionName: '1.3.6',
+    buildNumber: '23',
   );
 
   static Future<AppMetadata> getAppMetadata() async {

@@ -31,12 +31,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return text.toLowerCase().contains(_query);
   }
 
-  String _themeLabel(ThemeMode mode) => switch (mode) {
-        ThemeMode.light => 'Light',
-        ThemeMode.dark => 'Dark',
-        ThemeMode.system => 'System',
-      };
-
   String _densityLabel(TaskDensity d) => switch (d) {
         TaskDensity.compact => 'Compact',
         TaskDensity.comfortable => 'Comfortable',
@@ -191,15 +185,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     showChevron: true,
                     onTap: () => _pickDensity(prefs.taskDensity, notifier),
                   ),
-                  const Divider(),
-                  TmListRow(
-                    title: 'Design gallery',
-                    subtitle: 'Component & theme preview',
-                    leading: Icon(Icons.palette_outlined,
-                        size: 20, color: tm.mutedFg),
-                    showChevron: true,
-                    onTap: () => context.push('/design-gallery'),
-                  ),
+                  if (kDebugMode) ...[
+                    const Divider(),
+                    TmListRow(
+                      title: 'Design gallery',
+                      subtitle: 'Component & theme preview',
+                      leading: Icon(Icons.palette_outlined,
+                          size: 20, color: tm.mutedFg),
+                      showChevron: true,
+                      onTap: () => context.push('/design-gallery'),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -302,9 +298,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: [
                   TmListRow(
                     title: 'Backup (JSON)',
-                    subtitle: 'Copy full backup to clipboard',
+                    subtitle: 'Copy or share full JSON backup',
                     leading: Icon(Icons.download_outlined,
                         size: 20, color: tm.mutedFg),
+                    trailing: IconButton(
+                      icon: Icon(Icons.share_outlined,
+                          size: 20, color: tm.mutedFg),
+                      tooltip: 'Share backup JSON',
+                      onPressed: () async {
+                        final svc = ref.read(dataTransferServiceProvider);
+                        final json = await svc.exportToJson();
+                        final shared = await EcosystemService.shareText(
+                          json,
+                          subject: 'TaskMitra Backup',
+                        );
+                        if (!shared && context.mounted) {
+                          await Clipboard.setData(ClipboardData(text: json));
+                          if (context.mounted) {
+                            showTmSnack(context, 'Backup copied to clipboard');
+                          }
+                        }
+                      },
+                    ),
                     onTap: () async {
                       final svc = ref.read(dataTransferServiceProvider);
                       final json = await svc.exportToJson();
@@ -325,9 +340,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const Divider(),
                   TmListRow(
                     title: 'Export CSV',
-                    subtitle: 'Copy tasks as CSV',
+                    subtitle: 'Copy or share tasks as CSV',
                     leading: Icon(Icons.table_chart_outlined,
                         size: 20, color: tm.mutedFg),
+                    trailing: IconButton(
+                      icon: Icon(Icons.share_outlined,
+                          size: 20, color: tm.mutedFg),
+                      tooltip: 'Share CSV',
+                      onPressed: () async {
+                        final svc = ref.read(dataTransferServiceProvider);
+                        final csv = await svc.exportToCsv();
+                        final shared = await EcosystemService.shareText(
+                          csv,
+                          subject: 'TaskMitra Tasks CSV',
+                        );
+                        if (!shared && context.mounted) {
+                          await Clipboard.setData(ClipboardData(text: csv));
+                          if (context.mounted) {
+                            showTmSnack(context, 'CSV copied to clipboard');
+                          }
+                        }
+                      },
+                    ),
                     onTap: () async {
                       final svc = ref.read(dataTransferServiceProvider);
                       final csv = await svc.exportToCsv();
@@ -395,9 +429,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const Divider(),
                   TmListRow(
                     title: 'Privacy',
-                    subtitle: 'Offline-first. Your data stays on this device.',
+                    subtitle: 'Local-first storage; optional network for app catalog',
                     leading: Icon(Icons.lock_outline_rounded,
                         size: 20, color: tm.mutedFg),
+                    showChevron: true,
+                    onTap: () =>
+                        EcosystemService.openUrl('https://samyukt.pro/privacy'),
                   ),
                 ],
               ),

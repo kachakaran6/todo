@@ -1,0 +1,5 @@
+• Fixed search on the Today screen with inline filtering
+• First-run onboarding and custom Start Screen preference now apply on launch
+• Added Quick Add and Today shortcuts on tablet/wide layouts
+• Added Share option for JSON backups and CSV exports
+• Improved release stability and ProGuard build configuration
