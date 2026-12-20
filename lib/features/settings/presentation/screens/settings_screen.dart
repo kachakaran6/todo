@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/services/ecosystem_service.dart';
+import '../../../../core/services/notification_service.dart';
 import '../../../../core/services/play_store_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/app_tokens.dart';
@@ -286,6 +287,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: AppTokens.s4),
           ],
 
+          // Notifications
+          if (_matches('notifications daily reminder plan your day')) ...[
+            const TmSectionHeader(
+              title: 'Notifications',
+              padding: EdgeInsets.only(bottom: AppTokens.s2),
+            ),
+            TmCard(
+              padding: EdgeInsets.zero,
+              child: TmListRow(
+                title: 'Daily reminder',
+                subtitle: prefs.dailyReminderEnabled
+                    ? 'Plan your day at ${_formatMinutes(prefs.dailyReminderMinutes)}'
+                    : 'Off · Plan your day',
+                leading: Icon(Icons.notifications_outlined,
+                    size: 20, color: tm.mutedFg),
+                trailing: Switch(
+                  value: prefs.dailyReminderEnabled,
+                  onChanged: (v) => _toggleDailyReminder(v, prefs, notifier),
+                ),
+                onTap: () async {
+                  if (prefs.dailyReminderEnabled) {
+                    await _pickReminderTime(prefs, notifier);
+                  } else {
+                    await _toggleDailyReminder(true, prefs, notifier);
+                  }
+                },
+              ),
+            ),
+            const SizedBox(height: AppTokens.s4),
+          ],
+
           // Data
           if (_matches('data backup restore export json csv')) ...[
             const TmSectionHeader(
@@ -464,6 +496,61 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  String _formatMinutes(int totalMinutes) {
+    final h = (totalMinutes ~/ 60) % 24;
+    final m = totalMinutes % 60;
+    final tod = TimeOfDay(hour: h, minute: m);
+    return tod.format(context);
+  }
+
+  Future<void> _toggleDailyReminder(
+    bool enable,
+    dynamic prefs,
+    PreferencesNotifier notifier,
+  ) async {
+    final notif = ref.read(notificationServiceProvider);
+    if (enable) {
+      final granted = await notif.requestPermissions();
+      if (!granted) {
+        if (mounted) {
+          showTmSnack(context, 'Notification permission is required.');
+        }
+        return;
+      }
+      await notifier.setDailyReminder(enabled: true);
+      final now = DateTime.now();
+      final h = (prefs.dailyReminderMinutes as int) ~/ 60;
+      final m = (prefs.dailyReminderMinutes as int) % 60;
+      var next = DateTime(now.year, now.month, now.day, h, m);
+      if (next.isBefore(now)) next = next.add(const Duration(days: 1));
+      await notif.scheduleReminder(
+        taskId: 'daily_plan',
+        taskTitle: 'Plan your day',
+        scheduledTime: next,
+      );
+    } else {
+      await notifier.setDailyReminder(enabled: false);
+      await notif.cancelTaskReminders('daily_plan');
+    }
+  }
+
+  Future<void> _pickReminderTime(
+    dynamic prefs,
+    PreferencesNotifier notifier,
+  ) async {
+    final currentMin = prefs.dailyReminderMinutes as int;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: currentMin ~/ 60, minute: currentMin % 60),
+    );
+    if (picked == null) return;
+    final minutes = picked.hour * 60 + picked.minute;
+    await notifier.setDailyReminder(enabled: true, minutes: minutes);
+    if (mounted) {
+      await _toggleDailyReminder(true, ref.read(preferencesNotifierProvider), notifier);
+    }
   }
 
   void _pickDensity(TaskDensity current, PreferencesNotifier notifier) {

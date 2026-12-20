@@ -13,6 +13,8 @@ import '../../../tasks/domain/task_entity.dart';
 import '../../../tasks/domain/task_priority.dart';
 import '../../../tasks/presentation/widgets/task_quick_add.dart';
 
+enum _InboxFilter { all, today, upcoming }
+
 class InboxScreen extends ConsumerStatefulWidget {
   const InboxScreen({super.key});
 
@@ -25,6 +27,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   String _searchQuery = '';
   final _searchController = TextEditingController();
   bool _showCompleted = false;
+  _InboxFilter _filter = _InboxFilter.all;
   final Set<String> _selectedIds = {};
 
   bool get _isMultiSelect => _selectedIds.isNotEmpty;
@@ -95,12 +98,18 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       if (confirm != true || !mounted) return;
     }
 
+    final openBefore = ref.read(inboxTasksProvider).valueOrNull ?? const [];
+    final isLastOpen =
+        nextState && openBefore.where((t) => !t.isCompleted && t.id != task.id).isEmpty;
     final repo = ref.read(taskRepositoryProvider);
     await repo.toggleTaskCompleted(task.id, completed: nextState);
     if (!mounted) return;
+    if (isLastOpen) {
+      showTmConfetti(context);
+    }
     showTmSnack(
       context,
-      nextState ? 'Done' : 'Reopened',
+      nextState ? (isLastOpen ? 'Inbox zero! Nice work.' : 'Done') : 'Reopened',
       actionLabel: 'Undo',
       onAction: () => repo.toggleTaskCompleted(task.id, completed: !nextState),
     );
@@ -522,9 +531,20 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   : const <TaskEntity>[];
 
               final combined = [...openTasks, ...completedList];
+              final dateFiltered = switch (_filter) {
+                _InboxFilter.all => combined,
+                _InboxFilter.today =>
+                  combined.where((t) => t.isDueToday || t.isOverdue).toList(),
+                _InboxFilter.upcoming => combined.where((t) {
+                    if (t.dueDate == null) return false;
+                    final d = DateTime(
+                        t.dueDate!.year, t.dueDate!.month, t.dueDate!.day);
+                    return d.isAfter(_today);
+                  }).toList(),
+              };
               final filtered = _searchQuery.isEmpty
-                  ? combined
-                  : combined.where((t) {
+                  ? dateFiltered
+                  : dateFiltered.where((t) {
                       final inTitle =
                           t.title.toLowerCase().contains(_searchQuery);
                       final inNotes = (t.notes ?? '')
@@ -536,14 +556,47 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               if (filtered.isEmpty) {
                 return SliverFillRemaining(
                   hasScrollBody: false,
-                  child: TmEmptyState(
-                    icon: Icons.inbox_rounded,
-                    title: _searchQuery.isNotEmpty
-                        ? 'No matching tasks'
-                        : 'Inbox zero. Nice work.',
-                    subtitle: _searchQuery.isNotEmpty
-                        ? 'Try another search term.'
-                        : 'Tap + below to add a task.',
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (_filter != _InboxFilter.all) ...[
+                        Wrap(
+                          spacing: AppTokens.s2,
+                          children: [
+                            TmChip(
+                              label: 'All',
+                              selected: _filter == _InboxFilter.all,
+                              onTap: () =>
+                                  setState(() => _filter = _InboxFilter.all),
+                            ),
+                            TmChip(
+                              label: 'Today',
+                              selected: _filter == _InboxFilter.today,
+                              onTap: () =>
+                                  setState(() => _filter = _InboxFilter.today),
+                            ),
+                            TmChip(
+                              label: 'Upcoming',
+                              selected: _filter == _InboxFilter.upcoming,
+                              onTap: () => setState(
+                                  () => _filter = _InboxFilter.upcoming),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppTokens.s4),
+                      ],
+                      TmEmptyState(
+                        icon: Icons.inbox_rounded,
+                        title: _searchQuery.isNotEmpty
+                            ? 'No matching tasks'
+                            : (_filter == _InboxFilter.all
+                                ? 'Inbox zero. Nice work.'
+                                : 'Nothing in ${_filter.name}'),
+                        subtitle: _searchQuery.isNotEmpty
+                            ? 'Try another search term.'
+                            : 'Tap + below to add a task.',
+                      ),
+                    ],
                   ),
                 );
               }
@@ -556,37 +609,62 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                   AppTokens.s6,
                 ),
                 sliver: SliverList.separated(
-                  itemCount: filtered.length + (openTasks.isNotEmpty ? 1 : 0),
+                  itemCount: filtered.length + 1,
                   separatorBuilder: (_, _) =>
                       const SizedBox(height: AppTokens.s2),
                   itemBuilder: (context, index) {
-                    if (openTasks.isNotEmpty && index == 0) {
-                      return Row(
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: () => _openTriageSheet(openTasks),
-                            icon: const Icon(Icons.bolt_rounded, size: 18),
-                            label: const Text('Sort inbox'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: tm.foreground,
-                              backgroundColor: tm.card,
-                              side: BorderSide(color: tm.border),
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(AppTokens.rPill),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppTokens.s3,
-                                vertical: AppTokens.s2,
-                              ),
+                    if (index == 0) {
+                      return SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            TmChip(
+                              label: 'All',
+                              selected: _filter == _InboxFilter.all,
+                              onTap: () =>
+                                  setState(() => _filter = _InboxFilter.all),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: AppTokens.s2),
+                            TmChip(
+                              label: 'Today',
+                              selected: _filter == _InboxFilter.today,
+                              onTap: () =>
+                                  setState(() => _filter = _InboxFilter.today),
+                            ),
+                            const SizedBox(width: AppTokens.s2),
+                            TmChip(
+                              label: 'Upcoming',
+                              selected: _filter == _InboxFilter.upcoming,
+                              onTap: () => setState(
+                                  () => _filter = _InboxFilter.upcoming),
+                            ),
+                            if (openTasks.isNotEmpty) ...[
+                              const SizedBox(width: AppTokens.s2),
+                              OutlinedButton.icon(
+                                onPressed: () => _openTriageSheet(openTasks),
+                                icon: const Icon(Icons.bolt_rounded, size: 18),
+                                label: const Text('Sort inbox'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: tm.foreground,
+                                  backgroundColor: tm.card,
+                                  side: BorderSide(color: tm.border),
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius:
+                                        BorderRadius.circular(AppTokens.rPill),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppTokens.s3,
+                                    vertical: AppTokens.s2,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       );
                     }
-                    final task =
-                        filtered[openTasks.isNotEmpty ? index - 1 : index];
+                    final task = filtered[index - 1];
                     final isSelected = _selectedIds.contains(task.id);
                     return Dismissible(
                       key: ValueKey(task.id),

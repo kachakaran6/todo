@@ -14,6 +14,8 @@ class UserPrefs {
     this.defaultLandingPage = 0,
     this.showCompletedInToday = false,
     this.firstRunComplete = false,
+    this.dailyReminderEnabled = false,
+    this.dailyReminderMinutes = 510,
   });
 
   final ThemeMode themeMode;
@@ -23,6 +25,8 @@ class UserPrefs {
   final int defaultLandingPage; // nav index
   final bool showCompletedInToday;
   final bool firstRunComplete;
+  final bool dailyReminderEnabled;
+  final int dailyReminderMinutes;
 
   UserPrefs copyWith({
     ThemeMode? themeMode,
@@ -32,6 +36,8 @@ class UserPrefs {
     int? defaultLandingPage,
     bool? showCompletedInToday,
     bool? firstRunComplete,
+    bool? dailyReminderEnabled,
+    int? dailyReminderMinutes,
   }) {
     return UserPrefs(
       themeMode: themeMode ?? this.themeMode,
@@ -41,6 +47,8 @@ class UserPrefs {
       defaultLandingPage: defaultLandingPage ?? this.defaultLandingPage,
       showCompletedInToday: showCompletedInToday ?? this.showCompletedInToday,
       firstRunComplete: firstRunComplete ?? this.firstRunComplete,
+      dailyReminderEnabled: dailyReminderEnabled ?? this.dailyReminderEnabled,
+      dailyReminderMinutes: dailyReminderMinutes ?? this.dailyReminderMinutes,
     );
   }
 }

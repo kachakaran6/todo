@@ -69,4 +69,12 @@ class PreferencesNotifier extends _$PreferencesNotifier {
     await _repo.setFirstRunComplete(true);
     state = state.copyWith(firstRunComplete: true);
   }
+
+  Future<void> setDailyReminder({required bool enabled, int? minutes}) async {
+    await _repo.setDailyReminder(enabled: enabled, minutes: minutes);
+    state = state.copyWith(
+      dailyReminderEnabled: enabled,
+      dailyReminderMinutes: minutes ?? state.dailyReminderMinutes,
+    );
+  }
 }

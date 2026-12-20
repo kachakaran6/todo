@@ -15,6 +15,8 @@ abstract class _Keys {
   static const defaultLandingPage = 'default_landing_page';
   static const showCompletedInToday = 'show_completed_in_today';
   static const firstRunComplete = 'first_run_complete';
+  static const dailyReminderEnabled = 'daily_reminder_enabled';
+  static const dailyReminderMinutes = 'daily_reminder_minutes';
 }
 
 /// Persists and retrieves user preferences using SharedPreferences.
@@ -77,6 +79,9 @@ class PreferencesRepository {
       defaultLandingPage: _prefs.getInt(_Keys.defaultLandingPage) ?? 0,
       showCompletedInToday: _prefs.getBool(_Keys.showCompletedInToday) ?? false,
       firstRunComplete: _prefs.getBool(_Keys.firstRunComplete) ?? false,
+      dailyReminderEnabled:
+          _prefs.getBool(_Keys.dailyReminderEnabled) ?? false,
+      dailyReminderMinutes: _prefs.getInt(_Keys.dailyReminderMinutes) ?? 510,
     );
   }
 
@@ -106,5 +111,15 @@ class PreferencesRepository {
 
   Future<void> setFirstRunComplete(bool value) async {
     await _prefs.setBool(_Keys.firstRunComplete, value);
+  }
+
+  Future<void> setDailyReminder({
+    required bool enabled,
+    int? minutes,
+  }) async {
+    await _prefs.setBool(_Keys.dailyReminderEnabled, enabled);
+    if (minutes != null) {
+      await _prefs.setInt(_Keys.dailyReminderMinutes, minutes);
+    }
   }
 }

@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import 'package:orbit_todo/core/constants/app_constants.dart';
 import 'package:orbit_todo/core/widgets/empty_state.dart';
+import 'package:orbit_todo/ui/tm_confetti.dart';
 import 'package:orbit_todo/features/tasks/application/tasks_provider.dart';
 import 'package:orbit_todo/features/tasks/domain/task_entity.dart';
 import 'package:orbit_todo/features/tasks/presentation/widgets/task_tile.dart';
@@ -167,6 +168,8 @@ class _TodayContentState extends ConsumerState<_TodayContent> {
 
     final completedCount = completed.length;
     final totalCount = widget.tasks.length;
+    final completedAll = ref.watch(completedTasksProvider).valueOrNull ?? const [];
+    final streakDays = _computeStreakDays(completedAll);
 
     return CustomScrollView(
       slivers: [
@@ -181,8 +184,10 @@ class _TodayContentState extends ConsumerState<_TodayContent> {
                 AppConstants.space2,
               ),
               child: _CompletionHeader(
+                openCount: totalCount - completedCount,
                 completed: completedCount,
                 total: totalCount,
+                streakDays: streakDays,
               ),
             ),
           ),
@@ -254,7 +259,38 @@ class _TodayContentState extends ConsumerState<_TodayContent> {
         .slideY(begin: 0.05, end: 0, duration: 200.ms);
   }
 
+  int _computeStreakDays(List<TaskEntity> completedTasks) {
+    if (completedTasks.isEmpty) return 0;
+    final days = <DateTime>{};
+    for (final t in completedTasks) {
+      final dt = t.completedAt;
+      if (dt != null) {
+        days.add(DateTime(dt.year, dt.month, dt.day));
+      }
+    }
+    if (days.isEmpty) return 0;
+    final now = DateTime.now();
+    var cursor = DateTime(now.year, now.month, now.day);
+    if (!days.contains(cursor)) {
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    var streak = 0;
+    while (days.contains(cursor)) {
+      streak++;
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    return streak;
+  }
+
   void _showUndoSnack(TaskEntity task, bool nowCompleted) {
+    if (nowCompleted) {
+      final remainingOpen = widget.tasks
+          .where((t) => !t.isCompleted && t.id != task.id)
+          .length;
+      if (remainingOpen == 0) {
+        showTmConfetti(context);
+      }
+    }
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -287,91 +323,86 @@ class _TodayContentState extends ConsumerState<_TodayContent> {
 // ──────────────────────────────────────────────────────────────────────────
 
 class _CompletionHeader extends StatelessWidget {
-  const _CompletionHeader({required this.completed, required this.total});
+  const _CompletionHeader({
+    required this.openCount,
+    required this.completed,
+    required this.total,
+    required this.streakDays,
+  });
+
+  final int openCount;
   final int completed;
   final int total;
+  final int streakDays;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final progress = total > 0 ? completed / total : 0.0;
-    final percentInt = (progress * 100).round();
 
     return Container(
-      padding: const EdgeInsets.all(AppConstants.space4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppConstants.space4,
+        vertical: AppConstants.space3,
+      ),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: colorScheme.outlineVariant.withValues(alpha: 0.35),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-                alpha: theme.brightness == Brightness.dark ? 0.2 : 0.03),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer,
-                  shape: BoxShape.circle,
+          SizedBox(
+            width: 36,
+            height: 36,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                CircularProgressIndicator(
+                  value: progress,
+                  strokeWidth: 3.5,
+                  backgroundColor: colorScheme.surfaceContainerHigh,
+                  valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
                 ),
-                child: Center(
-                  child: Text(
-                    '$percentInt%',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.primary,
-                    ),
+                Text(
+                  '${(progress * 100).round()}%',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 10,
+                    color: colorScheme.primary,
                   ),
                 ),
-              ),
-              const SizedBox(width: AppConstants.space3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      completed == total && total > 0
-                          ? '🎉 Everything accomplished!'
-                          : '$completed of $total tasks completed today',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      completed == total && total > 0
-                          ? 'Take time to relax or plan for tomorrow'
-                          : '${total - completed} remaining focus items',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: AppConstants.space3),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
-              value: progress,
-              backgroundColor: colorScheme.surfaceContainerHigh,
-              valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
-              minHeight: 6,
+          const SizedBox(width: AppConstants.space3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  openCount == 0 && total > 0
+                      ? 'All done for today'
+                      : '$openCount open, $completed done',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                if (streakDays > 0) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    streakDays == 1
+                        ? '1 day streak'
+                        : '$streakDays day streak',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ],

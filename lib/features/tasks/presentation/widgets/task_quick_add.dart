@@ -263,7 +263,6 @@ class _TaskQuickAddSheetState extends ConsumerState<TaskQuickAddSheet> {
         projectId: finalProject,
         urgentOverride: urgentOverride,
         importantOverride: importantOverride,
-        assignee: _assignee,
       );
       for (final st in _pendingSubtasks) {
         if (st.trim().isNotEmpty) {

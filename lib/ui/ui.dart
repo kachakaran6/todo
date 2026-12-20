@@ -2,6 +2,7 @@ export 'tm_badge.dart';
 export 'tm_button.dart';
 export 'tm_card.dart';
 export 'tm_chip.dart';
+export 'tm_confetti.dart';
 export 'tm_empty_state.dart';
 export 'tm_error_state.dart';
 export 'tm_list_row.dart';
