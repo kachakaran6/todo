@@ -563,11 +563,24 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                     if (openTasks.isNotEmpty && index == 0) {
                       return Row(
                         children: [
-                          TmButton(
-                            label: 'Sort inbox',
-                            icon: Icons.bolt_rounded,
-                            variant: TmButtonVariant.secondary,
+                          OutlinedButton.icon(
                             onPressed: () => _openTriageSheet(openTasks),
+                            icon: const Icon(Icons.bolt_rounded, size: 18),
+                            label: const Text('Sort inbox'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: tm.foreground,
+                              backgroundColor: tm.card,
+                              side: BorderSide(color: tm.border),
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(AppTokens.rPill),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppTokens.s3,
+                                vertical: AppTokens.s2,
+                              ),
+                            ),
                           ),
                         ],
                       );

@@ -499,6 +499,51 @@ class _MatrixScreenState extends ConsumerState<MatrixScreen> {
     );
   }
 
+  Future<void> _pickPriorityForTask(TaskEntity task) async {
+    final tm = context.tm;
+    final repo = ref.read(taskRepositoryProvider);
+    final picked = await showTmSheet<TaskPriority>(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppTokens.s4,
+          0,
+          AppTokens.s4,
+          AppTokens.s4,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Set priority', style: ctx.tt.headlineMedium),
+            const SizedBox(height: AppTokens.s2),
+            for (final p in [
+              TaskPriority.high,
+              TaskPriority.medium,
+              TaskPriority.low,
+            ])
+              TmListRow(
+                title: p.label,
+                leading: Icon(
+                  Icons.flag_rounded,
+                  color: switch (p) {
+                    TaskPriority.high || TaskPriority.urgent => tm.destructive,
+                    TaskPriority.medium => tm.warning,
+                    TaskPriority.low => tm.info,
+                    TaskPriority.none => tm.mutedFg,
+                  },
+                ),
+                onTap: () => Navigator.of(ctx).pop(p),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null) {
+      await repo.updateTask(id: task.id, priority: picked.value);
+    }
+  }
+
   Widget _buildSingleBucket(
     MatrixBucket bucket,
     List<TaskEntity> items,
@@ -518,24 +563,54 @@ class _MatrixScreenState extends ConsumerState<MatrixScreen> {
     return Column(
       children: [
         for (var i = 0; i < items.length; i++) ...[
-          TmTaskRow(
-            key: ValueKey(items[i].id),
-            title: items[i].title,
-            isCompleted: items[i].isCompleted,
-            density: density,
-            assigneeLabel: items[i].assignee,
-            priorityLabel: items[i].priority == TaskPriority.none
-                ? null
-                : items[i].priority.label,
-            priorityColor: _bucketColor(tm, bucket),
-            trailing: IconButton(
-              tooltip: 'Move to quadrant',
-              icon: Icon(Icons.swap_horiz_rounded, size: 18, color: tm.mutedFg),
-              onPressed: () => _openQuadrantSheet(items[i], bucket),
-            ),
-            onLongPress: () => _openQuadrantSheet(items[i], bucket),
-            onToggle: () => _toggleComplete(items[i]),
-            onTap: () => context.push('/task/${items[i].id}'),
+          Builder(
+            builder: (context) {
+              final item = items[i];
+              final needsPriorityPrompt = item.priority == TaskPriority.none &&
+                  (item.isOverdue || item.isDueToday);
+              return TmTaskRow(
+                key: ValueKey(item.id),
+                title: item.title,
+                isCompleted: item.isCompleted,
+                density: density,
+                dueLabel: item.isOverdue
+                    ? 'Overdue'
+                    : (item.isDueToday ? 'Due today' : null),
+                isOverdue: item.isOverdue,
+                priorityLabel: item.priority == TaskPriority.none
+                    ? null
+                    : item.priority.label,
+                priorityColor: _bucketColor(tm, bucket),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (needsPriorityPrompt)
+                      Padding(
+                        padding: const EdgeInsets.only(right: AppTokens.s1),
+                        child: ActionChip(
+                          label: const Text('Set priority'),
+                          avatar: Icon(
+                            Icons.flag_outlined,
+                            size: 14,
+                            color: tm.warning,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _pickPriorityForTask(item),
+                        ),
+                      ),
+                    IconButton(
+                      tooltip: 'Move to quadrant',
+                      icon: Icon(Icons.swap_horiz_rounded,
+                          size: 18, color: tm.mutedFg),
+                      onPressed: () => _openQuadrantSheet(item, bucket),
+                    ),
+                  ],
+                ),
+                onLongPress: () => _openQuadrantSheet(item, bucket),
+                onToggle: () => _toggleComplete(item),
+                onTap: () => context.push('/task/${item.id}'),
+              );
+            },
           ),
           if (i < items.length - 1) const SizedBox(height: AppTokens.s2),
         ],
@@ -558,53 +633,51 @@ class _SummaryStrip extends StatelessWidget {
         snap.someday.length;
 
     return TmCard(
-      padding: const EdgeInsets.all(AppTokens.s3),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTokens.s3,
+        vertical: AppTokens.s2,
+      ),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${snap.openCount} open · ${snap.doneTodayCount} done today',
-                  style: tt.labelLarge?.copyWith(
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ],
+          Text(
+            '${snap.openCount} open · ${snap.doneTodayCount} done',
+            style: tt.labelLarge?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
-          const SizedBox(height: AppTokens.s2),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppTokens.rPill),
-            child: SizedBox(
-              height: 6,
-              child: total == 0
-                  ? ColoredBox(color: tm.muted)
-                  : Row(
-                      children: [
-                        if (snap.doFirst.isNotEmpty)
-                          Expanded(
-                            flex: snap.doFirst.length,
-                            child: ColoredBox(color: tm.q1),
-                          ),
-                        if (snap.schedule.isNotEmpty)
-                          Expanded(
-                            flex: snap.schedule.length,
-                            child: ColoredBox(color: tm.q2),
-                          ),
-                        if (snap.delegate.isNotEmpty)
-                          Expanded(
-                            flex: snap.delegate.length,
-                            child: ColoredBox(color: tm.q3),
-                          ),
-                        if (snap.someday.isNotEmpty)
-                          Expanded(
-                            flex: snap.someday.length,
-                            child: ColoredBox(color: tm.q4),
-                          ),
-                      ],
-                    ),
+          const SizedBox(width: AppTokens.s3),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppTokens.rPill),
+              child: SizedBox(
+                height: 6,
+                child: total == 0
+                    ? ColoredBox(color: tm.muted)
+                    : Row(
+                        children: [
+                          if (snap.doFirst.isNotEmpty)
+                            Expanded(
+                              flex: snap.doFirst.length,
+                              child: ColoredBox(color: tm.q1),
+                            ),
+                          if (snap.schedule.isNotEmpty)
+                            Expanded(
+                              flex: snap.schedule.length,
+                              child: ColoredBox(color: tm.q2),
+                            ),
+                          if (snap.delegate.isNotEmpty)
+                            Expanded(
+                              flex: snap.delegate.length,
+                              child: ColoredBox(color: tm.q3),
+                            ),
+                          if (snap.someday.isNotEmpty)
+                            Expanded(
+                              flex: snap.someday.length,
+                              child: ColoredBox(color: tm.q4),
+                            ),
+                        ],
+                      ),
+              ),
             ),
           ),
         ],

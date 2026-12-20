@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -247,11 +248,12 @@ GoRouter createRouter({String initialLocation = '/inbox'}) => GoRouter(
         meetingId: state.pathParameters['id']!,
       ),
     ),
-    GoRoute(
-      path: '/design-gallery',
-      name: 'design_gallery',
-      builder: (context, state) => const DesignGalleryScreen(),
-    ),
+    if (!kReleaseMode)
+      GoRoute(
+        path: '/design-gallery',
+        name: 'design_gallery',
+        builder: (context, state) => const DesignGalleryScreen(),
+      ),
   ],
 );
 

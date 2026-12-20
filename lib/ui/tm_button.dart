@@ -69,7 +69,10 @@ class _TmButtonState extends State<TmButton> {
         ),
     };
 
-    final isRaised = widget.variant != TmButtonVariant.ghost && enabled;
+    final bool isDisabled = !enabled && !widget.isLoading;
+    final Color effectiveBg = isDisabled ? tm.secondary : bg;
+    final Color effectiveFg = isDisabled ? tm.mutedFg : fg;
+    final bool isRaised = widget.variant != TmButtonVariant.ghost && enabled;
     final depth = isRaised ? (_pressed ? 1.0 : 3.0) : 0.0;
     final translateY = isRaised && _pressed ? 2.0 : 0.0;
 
@@ -79,7 +82,7 @@ class _TmButtonState extends State<TmButton> {
             height: 18,
             child: CircularProgressIndicator(
               strokeWidth: 2,
-              valueColor: AlwaysStoppedAnimation<Color>(fg),
+              valueColor: AlwaysStoppedAnimation<Color>(effectiveFg),
             ),
           )
         : Row(
@@ -87,7 +90,7 @@ class _TmButtonState extends State<TmButton> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (widget.icon != null) ...[
-                Icon(widget.icon, size: 18, color: fg),
+                Icon(widget.icon, size: 18, color: effectiveFg),
                 const SizedBox(width: AppTokens.s2),
               ],
               Flexible(
@@ -95,7 +98,7 @@ class _TmButtonState extends State<TmButton> {
                   widget.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tt.labelLarge?.copyWith(color: fg),
+                  style: tt.labelLarge?.copyWith(color: effectiveFg),
                 ),
               ),
             ],
@@ -115,9 +118,9 @@ class _TmButtonState extends State<TmButton> {
         curve: Curves.easeOut,
         transform: Matrix4.translationValues(0, translateY, 0),
         decoration: BoxDecoration(
-          color: !enabled && !widget.isLoading ? tm.muted : bg,
+          color: effectiveBg,
           borderRadius: BorderRadius.circular(AppTokens.rCard),
-          border: widget.variant == TmButtonVariant.secondary
+          border: (widget.variant == TmButtonVariant.secondary || isDisabled)
               ? Border.all(color: tm.border)
               : null,
           boxShadow: isRaised && edgeColor != null

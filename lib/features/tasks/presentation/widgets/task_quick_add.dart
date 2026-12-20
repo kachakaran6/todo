@@ -53,7 +53,6 @@ class _TaskQuickAddSheetState extends ConsumerState<TaskQuickAddSheet> {
   String? _dueTime;
   TaskPriority _priority = TaskPriority.none;
   String? _projectId;
-  String? _assignee;
   bool _showDetails = false;
   bool _addAnother = false;
   bool _submitting = false;
@@ -216,76 +215,6 @@ class _TaskQuickAddSheetState extends ConsumerState<TaskQuickAddSheet> {
     }
   }
 
-  Future<void> _pickAssignee() async {
-    final controller = TextEditingController(text: _assignee ?? '');
-    final existingTasks = ref.read(allActiveTasksProvider).valueOrNull ?? const [];
-    final recentAssignees = existingTasks
-        .map((t) => t.assignee)
-        .whereType<String>()
-        .where((a) => a.trim().isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
-
-    final result = await showDialog<String?>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Assign task'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: controller,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                hintText: 'Person name (e.g. Alex)',
-                prefixIcon: Icon(Icons.person_outline_rounded),
-              ),
-              onSubmitted: (v) => Navigator.of(ctx).pop(v.trim()),
-            ),
-            if (recentAssignees.isNotEmpty) ...[
-              const SizedBox(height: AppTokens.s3),
-              Wrap(
-                spacing: AppTokens.s2,
-                runSpacing: AppTokens.s2,
-                children: [
-                  for (final name in recentAssignees.take(6))
-                    ActionChip(
-                      label: Text(name),
-                      onPressed: () => Navigator.of(ctx).pop(name),
-                    ),
-                ],
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          if (_assignee != null)
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(''),
-              child: const Text('Unassign'),
-            ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (result != null && mounted) {
-      setState(() {
-        _assignee = result.isEmpty ? null : result;
-      });
-    }
-  }
-
   Color _priorityColor(TmColors tm, TaskPriority p) => switch (p) {
         TaskPriority.urgent || TaskPriority.high => tm.destructive,
         TaskPriority.medium => tm.warning,
@@ -348,7 +277,6 @@ class _TaskQuickAddSheetState extends ConsumerState<TaskQuickAddSheet> {
         _notesController.clear();
         _subtaskController.clear();
         setState(() {
-          _assignee = null;
           _pendingSubtasks.clear();
           _parsed = const ParsedTaskInput(cleanTitle: '');
           _submitting = false;
@@ -448,78 +376,78 @@ class _TaskQuickAddSheetState extends ConsumerState<TaskQuickAddSheet> {
             ),
           ],
           const SizedBox(height: AppTokens.s2),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                TmChip(
-                  label: 'Today',
-                  icon: Icons.today_rounded,
-                  selected: _isSameDay(_dueDate, today),
-                  onTap: () => setState(() {
-                    _dueDate = _isSameDay(_dueDate, today) ? null : today;
-                  }),
-                ),
-                const SizedBox(width: AppTokens.s2),
-                TmChip(
-                  label: 'Tomorrow',
-                  icon: Icons.wb_sunny_outlined,
-                  selected: _isSameDay(_dueDate, tomorrow),
-                  onTap: () => setState(() {
-                    _dueDate = _isSameDay(_dueDate, tomorrow) ? null : tomorrow;
-                  }),
-                ),
-                const SizedBox(width: AppTokens.s2),
-                TmChip(
-                  label: 'Next week',
-                  icon: Icons.date_range_rounded,
-                  selected: _isSameDay(_dueDate, nextWeek),
-                  onTap: () => setState(() {
-                    _dueDate = _isSameDay(_dueDate, nextWeek) ? null : nextWeek;
-                  }),
-                ),
-                const SizedBox(width: AppTokens.s2),
-                TmChip(
-                  label: hasCustomDate
-                      ? '${_dueDate!.day}/${_dueDate!.month}'
-                      : 'Pick date',
-                  icon: Icons.calendar_today_rounded,
-                  selected: hasCustomDate,
-                  onTap: _pickDate,
-                  onClear: hasCustomDate
-                      ? () => setState(() => _dueDate = null)
-                      : null,
-                ),
-                const SizedBox(width: AppTokens.s2),
-                TmChip(
-                  label: _priority == TaskPriority.none
-                      ? 'Priority'
-                      : _priority.label,
-                  icon: Icons.flag_rounded,
-                  selected: _priority != TaskPriority.none,
-                  color: _priority == TaskPriority.none
-                      ? null
-                      : _priorityColor(tm, _priority),
-                  onTap: _pickPriority,
-                ),
-                const SizedBox(width: AppTokens.s2),
-                TmChip(
-                  label: selectedProjectName,
-                  icon: Icons.folder_outlined,
-                  selected: _projectId != null,
-                  onTap: _pickProject,
-                ),
-                const SizedBox(width: AppTokens.s2),
-                TmChip(
-                  label: _assignee ?? 'Assign',
-                  icon: Icons.person_outline_rounded,
-                  selected: _assignee != null,
-                  onTap: _pickAssignee,
-                  onClear: _assignee != null
-                      ? () => setState(() => _assignee = null)
-                      : null,
-                ),
-              ],
+          ShaderMask(
+            shaderCallback: (bounds) => const LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [Colors.white, Colors.white, Colors.transparent],
+              stops: [0.0, 0.90, 1.0],
+            ).createShader(bounds),
+            blendMode: BlendMode.dstIn,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.only(right: AppTokens.s4),
+              child: Row(
+                children: [
+                  TmChip(
+                    label: 'Today',
+                    icon: Icons.today_rounded,
+                    selected: _isSameDay(_dueDate, today),
+                    onTap: () => setState(() {
+                      _dueDate = _isSameDay(_dueDate, today) ? null : today;
+                    }),
+                  ),
+                  const SizedBox(width: AppTokens.s2),
+                  TmChip(
+                    label: 'Tomorrow',
+                    icon: Icons.wb_sunny_outlined,
+                    selected: _isSameDay(_dueDate, tomorrow),
+                    onTap: () => setState(() {
+                      _dueDate = _isSameDay(_dueDate, tomorrow) ? null : tomorrow;
+                    }),
+                  ),
+                  const SizedBox(width: AppTokens.s2),
+                  TmChip(
+                    label: 'Next week',
+                    icon: Icons.date_range_rounded,
+                    selected: _isSameDay(_dueDate, nextWeek),
+                    onTap: () => setState(() {
+                      _dueDate = _isSameDay(_dueDate, nextWeek) ? null : nextWeek;
+                    }),
+                  ),
+                  const SizedBox(width: AppTokens.s2),
+                  TmChip(
+                    label: hasCustomDate
+                        ? '${_dueDate!.day}/${_dueDate!.month}'
+                        : 'Pick date',
+                    icon: Icons.calendar_today_rounded,
+                    selected: hasCustomDate,
+                    onTap: _pickDate,
+                    onClear: hasCustomDate
+                        ? () => setState(() => _dueDate = null)
+                        : null,
+                  ),
+                  const SizedBox(width: AppTokens.s2),
+                  TmChip(
+                    label: _priority == TaskPriority.none
+                        ? 'Priority'
+                        : _priority.label,
+                    icon: Icons.flag_rounded,
+                    selected: _priority != TaskPriority.none,
+                    color: _priority == TaskPriority.none
+                        ? null
+                        : _priorityColor(tm, _priority),
+                    onTap: _pickPriority,
+                  ),
+                  const SizedBox(width: AppTokens.s2),
+                  TmChip(
+                    label: selectedProjectName,
+                    icon: Icons.folder_outlined,
+                    selected: _projectId != null,
+                    onTap: _pickProject,
+                  ),
+                ],
+              ),
             ),
           ),
           if (_showDetails) ...[
@@ -609,10 +537,21 @@ class _TaskQuickAddSheetState extends ConsumerState<TaskQuickAddSheet> {
                 label: Text(_showDetails ? 'Hide details' : 'Add details'),
               ),
               const SizedBox(width: AppTokens.s1),
-              FilterChip(
-                label: const Text('Add another'),
-                selected: _addAnother,
-                onSelected: (v) => setState(() => _addAnother = v),
+              TextButton.icon(
+                onPressed: () => setState(() => _addAnother = !_addAnother),
+                icon: Icon(
+                  _addAnother
+                      ? Icons.check_box_rounded
+                      : Icons.check_box_outline_blank_rounded,
+                  size: 18,
+                  color: _addAnother ? cs.primary : tm.mutedFg,
+                ),
+                label: Text(
+                  'Add another',
+                  style: tt.labelLarge?.copyWith(
+                    color: _addAnother ? cs.primary : tm.mutedFg,
+                  ),
+                ),
               ),
               const Spacer(),
               TmButton(

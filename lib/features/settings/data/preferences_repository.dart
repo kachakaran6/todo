@@ -50,12 +50,12 @@ class PreferencesRepository {
     final densityIndex =
         _prefs.getInt(_Keys.taskDensity) ?? TaskDensity.comfortable.index;
 
-    AppAccent accent = AppAccent.pink;
+    AppAccent accent = AppAccent.skyblue;
     final savedV2 = _prefs.getString(_Keys.accentV2);
     if (savedV2 != null) {
       accent = AppAccent.values.firstWhere(
         (e) => e.name == savedV2,
-        orElse: () => AppAccent.pink,
+        orElse: () => AppAccent.skyblue,
       );
     } else if (_prefs.containsKey(_Keys.legacyAccentTheme)) {
       final legacyIdx = _prefs.getInt(_Keys.legacyAccentTheme);

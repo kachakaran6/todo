@@ -80,17 +80,27 @@ class TmSegmented<T> extends StatelessWidget {
                     ),
                     const SizedBox(width: AppTokens.s2),
                   ],
-                  Flexible(
-                    child: Text(
+                  if (useScrollable)
+                    Text(
                       item.label,
                       maxLines: 1,
                       softWrap: false,
-                      overflow: TextOverflow.ellipsis,
                       style: tt.labelLarge?.copyWith(
                         color: isSelected ? cs.primary : tm.mutedFg,
                       ),
+                    )
+                  else
+                    Flexible(
+                      child: Text(
+                        item.label,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                        style: tt.labelLarge?.copyWith(
+                          color: isSelected ? cs.primary : tm.mutedFg,
+                        ),
+                      ),
                     ),
-                  ),
                   if (item.count != null) ...[
                     const SizedBox(width: AppTokens.s1),
                     Container(
@@ -129,15 +139,25 @@ class TmSegmented<T> extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppTokens.rCard),
       ),
       child: useScrollable
-          ? SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (var i = 0; i < items.length; i++) ...[
-                    buildItem(items[i]),
-                    if (i < items.length - 1) const SizedBox(width: AppTokens.s1),
+          ? ShaderMask(
+              shaderCallback: (bounds) => const LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [Colors.white, Colors.white, Colors.transparent],
+                stops: [0.0, 0.92, 1.0],
+              ).createShader(bounds),
+              blendMode: BlendMode.dstIn,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(right: AppTokens.s3),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < items.length; i++) ...[
+                      buildItem(items[i]),
+                      if (i < items.length - 1) const SizedBox(width: AppTokens.s1),
+                    ],
                   ],
-                ],
+                ),
               ),
             )
           : Row(

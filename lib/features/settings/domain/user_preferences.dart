@@ -4,11 +4,11 @@ import '../../../core/theme/font_tokens.dart';
 import '../../../core/constants/app_constants.dart';
 
 /// User preferences domain model.
-/// Defaults: Light theme, Pink accent, Inter font, Comfortable density.
+/// Defaults: Light theme, Sky blue accent, Inter font, Comfortable density.
 class UserPrefs {
   const UserPrefs({
     this.themeMode = ThemeMode.light,
-    this.accentTheme = AppAccent.pink,
+    this.accentTheme = AppAccent.skyblue,
     this.fontStyle = AppFontStyle.modern,
     this.taskDensity = TaskDensity.comfortable,
     this.defaultLandingPage = 0,
