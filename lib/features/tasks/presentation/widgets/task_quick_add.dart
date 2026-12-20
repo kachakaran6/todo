@@ -523,36 +523,44 @@ class _TaskQuickAddSheetState extends ConsumerState<TaskQuickAddSheet> {
           const SizedBox(height: AppTokens.s3),
           const Divider(),
           const SizedBox(height: AppTokens.s2),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppTokens.s1,
+            runSpacing: AppTokens.s2,
             children: [
-              TextButton.icon(
-                onPressed: () => setState(() => _showDetails = !_showDetails),
-                icon: Icon(
-                  _showDetails
-                      ? Icons.expand_less_rounded
-                      : Icons.notes_rounded,
-                  size: 18,
-                ),
-                label: Text(_showDetails ? 'Hide details' : 'Add details'),
-              ),
-              const SizedBox(width: AppTokens.s1),
-              TextButton.icon(
-                onPressed: () => setState(() => _addAnother = !_addAnother),
-                icon: Icon(
-                  _addAnother
-                      ? Icons.check_box_rounded
-                      : Icons.check_box_outline_blank_rounded,
-                  size: 18,
-                  color: _addAnother ? cs.primary : tm.mutedFg,
-                ),
-                label: Text(
-                  'Add another',
-                  style: tt.labelLarge?.copyWith(
-                    color: _addAnother ? cs.primary : tm.mutedFg,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton.icon(
+                    onPressed: () =>
+                        setState(() => _showDetails = !_showDetails),
+                    icon: Icon(
+                      _showDetails
+                          ? Icons.expand_less_rounded
+                          : Icons.notes_rounded,
+                      size: 18,
+                    ),
+                    label: Text(_showDetails ? 'Hide details' : 'Add details'),
                   ),
-                ),
+                  TextButton.icon(
+                    onPressed: () => setState(() => _addAnother = !_addAnother),
+                    icon: Icon(
+                      _addAnother
+                          ? Icons.check_box_rounded
+                          : Icons.check_box_outline_blank_rounded,
+                      size: 18,
+                      color: _addAnother ? cs.primary : tm.mutedFg,
+                    ),
+                    label: Text(
+                      'Add another',
+                      style: tt.labelLarge?.copyWith(
+                        color: _addAnother ? cs.primary : tm.mutedFg,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const Spacer(),
               TmButton(
                 label: 'Add task',
                 isLoading: _submitting,

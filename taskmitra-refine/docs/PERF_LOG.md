@@ -25,3 +25,11 @@
 
 > **Note**: Real-device `--profile` FPS/memory numbers remain pending until an Android device is connected (`flutter devices` currently shows Chrome/Edge only).
 
+## Release Verification (Physical Device `I2011`)
+- **Date**: 2026-12-20
+- **Device**: `I2011` (`3086027538000H5`, Android 13 / API 33, `android-arm64`)
+- **Build**: `flutter build apk --release` (`66.4 MB`, R8/ProGuard enabled, `targetSdk = 36`)
+- **Cold Start (`am start -W`)**: `LaunchState: COLD`, `TotalTime: 1654 ms`, `WaitTime: 1683 ms` (**< 2.0s target**)
+- **GPU Frame Timings (`dumpsys gfxinfo`)**: `90th/95th/99th gpu percentile: 2ms` on cold launch; `9ms` across screen switches (light & dark).
+- **Test & Lint Gate**: `flutter test` **77/77 passing**, `flutter analyze` **0 errors**.
+

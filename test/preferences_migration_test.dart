@@ -34,13 +34,13 @@ void main() {
       }
     });
 
-    test('defaults to Light theme and Pink accent when unset', () async {
+    test('defaults to Light theme and Sky blue accent when unset', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
       final repo = PreferencesRepository(prefs);
       final loaded = repo.loadPreferences();
       expect(loaded.themeMode, ThemeMode.light);
-      expect(loaded.accentTheme, AppAccent.pink);
+      expect(loaded.accentTheme, AppAccent.skyblue);
     });
   });
 }

@@ -540,7 +540,7 @@ class _MatrixScreenState extends ConsumerState<MatrixScreen> {
       ),
     );
     if (picked != null) {
-      await repo.updateTask(id: task.id, priority: picked.value);
+      await repo.updateTask(id: task.id, priority: picked);
     }
   }
 
@@ -639,14 +639,20 @@ class _SummaryStrip extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Text(
-            '${snap.openCount} open · ${snap.doneTodayCount} done',
-            style: tt.labelLarge?.copyWith(
-              fontFeatures: const [FontFeature.tabularFigures()],
+          Flexible(
+            flex: 3,
+            child: Text(
+              '${snap.openCount} open · ${snap.doneTodayCount} done',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tt.labelLarge?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
           const SizedBox(width: AppTokens.s3),
           Expanded(
+            flex: 2,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(AppTokens.rPill),
               child: SizedBox(
