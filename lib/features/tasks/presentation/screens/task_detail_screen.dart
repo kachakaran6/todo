@@ -364,9 +364,17 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
             _ => 0,
           };
 
-          return ListView(
-            padding: const EdgeInsets.all(AppTokens.s4),
-            children: [
+          return SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              AppTokens.s4,
+              AppTokens.s3,
+              AppTokens.s4,
+              AppTokens.s4 + MediaQuery.paddingOf(context).bottom,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
               // 1. Inline editable title + check circle
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -670,7 +678,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: AppTokens.s6),
+              const SizedBox(height: AppTokens.s4),
 
               // 6. Created footer
               Center(
@@ -682,9 +690,8 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: AppTokens.s4),
-              SizedBox(height: MediaQuery.paddingOf(context).bottom),
-            ],
+              ],
+            ),
           );
         },
       ),

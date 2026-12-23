@@ -1,0 +1,4 @@
+• Task details now only scrolls when content overflows the screen
+• Tighter spacing and Sky Blue brand alignment across screens
+• Fixed Priorities tab clipping and Add Task sheet contrast
+• Added Today progress ring, streak counter, and 3-step onboarding
