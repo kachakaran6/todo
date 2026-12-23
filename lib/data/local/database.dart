@@ -121,6 +121,8 @@ class AppDatabase extends _$AppDatabase {
           }
         },
         beforeOpen: (details) async {
+          // Wait up to 5s on concurrent locks (e.g. Android home-screen widgets)
+          await customStatement('PRAGMA busy_timeout = 5000');
           // Enable foreign key support
           await customStatement('PRAGMA foreign_keys = ON');
           // Enable WAL mode for better concurrency

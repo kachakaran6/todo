@@ -1,0 +1,3 @@
+• Fixed adaptive launcher icon & splash screen to use the TaskMitra icon
+• Added SQLite PRAGMA busy_timeout for safer widget/app WAL concurrency
+• Verified 16KB ELF alignment on all arm64-v8a native libraries
